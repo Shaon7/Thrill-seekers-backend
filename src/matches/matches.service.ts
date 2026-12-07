@@ -92,10 +92,14 @@ export class MatchService {
 
   async findAll() {
     return this.matchRepository.find({
-      order: {
-        round: 'ASC',
-        id: 'ASC',
-      },
+      where: { isPublished: true },
+      order: { round: 'ASC', id: 'ASC' },
+    });
+  }
+
+  async findAllForAdmins() {
+    return this.matchRepository.find({
+      order: { round: 'ASC', id: 'ASC' },
     });
   }
 
@@ -103,18 +107,46 @@ export class MatchService {
   // MATCHES BY COMPETITION
   // =========================================================
 
-  async findByCompetition(
-    competitionId: string,
-  ) {
+  async findByCompetition(competitionId: string) {
     return this.matchRepository.find({
-      where: {
-        competitionId,
-      },
-      order: {
-        round: 'ASC',
-        id: 'ASC',
-      },
+      where: { competitionId, isPublished: true },
+      order: { round: 'ASC', id: 'ASC' },
     });
+  }
+
+  async findByCompetitionForAdmins(competitionId: string) {
+    return this.matchRepository.find({
+      where: { competitionId },
+      order: { round: 'ASC', id: 'ASC' },
+    });
+  }
+
+  async findPublishedOne(matchId: string) {
+    const match = await this.findOne(matchId);
+    if (!match.isPublished) throw new NotFoundException('Match not found');
+    return match;
+  }
+
+  async publishRound(competitionId: string, round: number) {
+    if (!Number.isInteger(round) || round < 1) {
+      throw new BadRequestException('Invalid round number.');
+    }
+    const roundMatches = await this.matchRepository.find({ where: { competitionId, round } });
+    if (roundMatches.length === 0) {
+      throw new NotFoundException('No matches found for Round ' + round + '.');
+    }
+    const unpublishedCount = roundMatches.filter((match) => !match.isPublished).length;
+    if (unpublishedCount > 0) {
+      await this.matchRepository.update({ competitionId, round }, { isPublished: true });
+    }
+    return {
+      success: true,
+      message: 'Round ' + round + ' published successfully.',
+      competitionId,
+      round,
+      publishedMatches: roundMatches.length,
+      newlyPublishedMatches: unpublishedCount,
+    };
   }
 
   // =========================================================
@@ -744,6 +776,23 @@ async updateResult(
     );
   }
 
+  // Ensure all roster members have a point-table row.
+  // Existing rows and standings are never reset.
+  const playerIdsForPoints = players.map((player) => player.playerId);
+  const existingPointRows = await this.pointTableRepository.find({
+    where: { competitionId: division.competitionId },
+  });
+  const existingPointIds = new Set(existingPointRows.map((row) => row.playerId));
+  const missingPointRows = playerIdsForPoints
+    .filter((playerId) => !existingPointIds.has(playerId))
+    .map((playerId) => this.pointTableRepository.create({
+      competitionId: division.competitionId,
+      playerId,
+    }));
+  if (missingPointRows.length > 0) {
+    await this.pointTableRepository.save(missingPointRows);
+  }
+
   // Prevent duplicate generation
   const existingMatches =
     await this.matchRepository.find({
@@ -932,6 +981,8 @@ async updateResult(
 
         status:
           MatchStatus.SCHEDULED,
+
+        isPublished: false,
       });
     }
 
@@ -1054,6 +1105,8 @@ async updateResult(
 
         status:
           MatchStatus.SCHEDULED,
+
+        isPublished: false,
       });
     }
 
