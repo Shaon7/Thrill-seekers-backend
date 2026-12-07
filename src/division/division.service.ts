@@ -4,9 +4,10 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { Division } from './division.entity.js';
+import { DivisionRegistration } from './division-registration.entity.js';
 import { Player } from '../player/player.entity.js';
 import { PointTable } from '../point-table/point-table.entity.js';
 import { MailService } from '../mail/mail.service.js';
@@ -22,6 +23,9 @@ export class DivisionService {
 
     @InjectRepository(PointTable)
     private readonly pointTableRepository: Repository<PointTable>,
+
+    @InjectRepository(DivisionRegistration)
+    private readonly registrationRepository: Repository<DivisionRegistration>,
 
     private readonly mailService: MailService,
   ) {}
@@ -123,6 +127,47 @@ export class DivisionService {
   }
 
   // =====================================================
+  // DIVISION REGISTRATION
+  // Applications stay separate from the division roster.
+  // Admins manually add selected applicants.
+  // =====================================================
+
+  async registerForDivision(divisionId: string, playerId: string) {
+    if (!playerId) throw new NotFoundException('Logged-in player information was not found.');
+    const division = await this.findOne(divisionId);
+    this.ensureDivisionIsInProgress(division);
+    const player = await this.playerRepository.findOne({ where: { playerId } });
+    if (!player) throw new NotFoundException('Player not found');
+    const alreadyAdded = (division.players || []).some((item) => item.playerId === playerId);
+    if (alreadyAdded) {
+      return { success: true, message: 'You are already a member of this division.', divisionId, playerId, status: 'ADDED' };
+    }
+    const existing = await this.registrationRepository.findOne({ where: { divisionId, playerId } });
+    if (existing && (existing.status === 'PENDING' || existing.status === 'ADDED')) {
+      return { success: true, message: existing.status === 'ADDED' ? 'You are already a member of this division.' : 'Your division application is already pending.', registration: existing };
+    }
+    const registration = existing
+      ? Object.assign(existing, { status: 'PENDING' })
+      : this.registrationRepository.create({ divisionId, playerId, status: 'PENDING' });
+    const saved = await this.registrationRepository.save(registration);
+    return { success: true, message: 'Your division application has been submitted.', registration: saved };
+  }
+
+  async findMyRegistrations(playerId: string) {
+    if (!playerId) throw new NotFoundException('Logged-in player information was not found.');
+    return this.registrationRepository.find({ where: { playerId }, order: { createdAt: 'DESC' } });
+  }
+
+  async findRegistrations(divisionId: string) {
+    await this.findOne(divisionId);
+    const registrations = await this.registrationRepository.find({ where: { divisionId }, order: { createdAt: 'DESC' } });
+    const playerIds = [...new Set(registrations.map((item) => item.playerId))];
+    const players = playerIds.length ? await this.playerRepository.find({ where: { playerId: In(playerIds) } }) : [];
+    const playerMap = new Map(players.map((player) => [player.playerId, player]));
+    return registrations.map((registration) => ({ ...registration, player: playerMap.get(registration.playerId) || null }));
+  }
+
+  // =====================================================
   // ADD PLAYER
   // Only allowed before the league starts.
   // This operation changes the roster only.
@@ -152,15 +197,18 @@ export class DivisionService {
     );
 
     if (alreadyAdded) {
-      throw new ConflictException(
-        'Player is already in this division',
-      );
+      throw new ConflictException('Player is already in this division');
     }
-
+    if (division.NumberOfPlayer != null && division.players.length >= division.NumberOfPlayer) {
+      throw new ConflictException('This division has reached its maximum number of players');
+    }
     division.players.push(player);
-
     await this.divisionRepository.save(division);
-
+    const registration = await this.registrationRepository.findOne({ where: { divisionId, playerId } });
+    if (registration && registration.status !== 'ADDED') {
+      registration.status = 'ADDED';
+      await this.registrationRepository.save(registration);
+    }
     return {
       success: true,
       message: 'Player added to division successfully',
@@ -196,9 +244,12 @@ export class DivisionService {
     }
 
     division.players.splice(playerIndex, 1);
-
     await this.divisionRepository.save(division);
-
+    const registration = await this.registrationRepository.findOne({ where: { divisionId, playerId } });
+    if (registration) {
+      registration.status = 'REMOVED';
+      await this.registrationRepository.save(registration);
+    }
     return {
       success: true,
       message: 'Player removed from division successfully',
@@ -263,9 +314,11 @@ export class DivisionService {
     }
 
     division.players[oldPlayerIndex] = newPlayer;
-
     await this.divisionRepository.save(division);
-
+    const oldRegistration = await this.registrationRepository.findOne({ where: { divisionId, playerId: oldPlayerId } });
+    const newRegistration = await this.registrationRepository.findOne({ where: { divisionId, playerId: newPlayerId } });
+    if (oldRegistration) { oldRegistration.status = 'REMOVED'; await this.registrationRepository.save(oldRegistration); }
+    if (newRegistration && newRegistration.status !== 'ADDED') { newRegistration.status = 'ADDED'; await this.registrationRepository.save(newRegistration); }
     return {
       success: true,
       message: 'Player replaced successfully',
