@@ -4,10 +4,9 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 
 import { Division } from './division.entity.js';
-import { DivisionRegistration } from './division-registration.entity.js';
 import { Player } from '../player/player.entity.js';
 import { PointTable } from '../point-table/point-table.entity.js';
 import { MailService } from '../mail/mail.service.js';
@@ -24,8 +23,6 @@ export class DivisionService {
     @InjectRepository(PointTable)
     private readonly pointTableRepository: Repository<PointTable>,
 
-    @InjectRepository(DivisionRegistration)
-    private readonly registrationRepository: Repository<DivisionRegistration>,
 
     private readonly mailService: MailService,
   ) {}
@@ -124,113 +121,6 @@ export class DivisionService {
     }
 
     return division;
-  }
-
-  // =====================================================
-  // DIVISION REGISTRATION
-  // This is only a record that a player agrees to participate.
-  // It does not add the player to the division roster.
-  // =====================================================
-
-  async registerForDivision(divisionId: string, playerId: string) {
-    if (!playerId) {
-      throw new NotFoundException('Logged-in player information was not found.');
-    }
-
-    const division = await this.findOne(divisionId);
-    this.ensureDivisionIsInProgress(division);
-
-    const player = await this.playerRepository.findOne({
-      where: { playerId },
-    });
-
-    if (!player) {
-      throw new NotFoundException('Player not found');
-    }
-
-    const alreadyAdded = (division.players || []).some(
-      (item) => item.playerId === playerId,
-    );
-
-    if (alreadyAdded) {
-      return {
-        success: true,
-        message: 'You are already a member of this division.',
-        alreadyRegistered: true,
-      };
-    }
-
-    const existing = await this.registrationRepository.findOne({
-      where: { divisionId, playerId },
-    });
-
-    if (existing) {
-      return {
-        success: true,
-        message: 'Your agreement to participate is already registered.',
-        registration: existing,
-        alreadyRegistered: true,
-      };
-    }
-
-    const registration = this.registrationRepository.create({
-      divisionId,
-      playerId,
-    });
-
-    const saved = await this.registrationRepository.save(registration);
-
-    return {
-      success: true,
-      message: 'Your agreement to participate has been recorded.',
-      registration: saved,
-      alreadyRegistered: false,
-    };
-  }
-
-  async findMyRegistrations(playerId: string) {
-    if (!playerId) {
-      throw new NotFoundException('Logged-in player information was not found.');
-    }
-
-    return this.registrationRepository.find({
-      where: { playerId },
-      order: { createdAt: 'DESC' },
-    });
-  }
-
-  async findRegistrations(divisionId: string) {
-    await this.findOne(divisionId);
-
-    const registrations = await this.registrationRepository.find({
-      where: { divisionId },
-      order: { createdAt: 'ASC' },
-    });
-
-    const playerIds = [...new Set(registrations.map((item) => item.playerId))];
-    const players = playerIds.length
-      ? await this.playerRepository.find({
-          where: { playerId: In(playerIds) },
-        })
-      : [];
-
-    const playerMap = new Map(
-      players.map((player) => [
-        player.playerId,
-        {
-          playerId: player.playerId,
-          name: player.name,
-          email: player.email,
-          deviceName: player.deviceName,
-          isAdmin: player.isAdmin,
-        },
-      ]),
-    );
-
-    return registrations.map((registration) => ({
-      ...registration,
-      player: playerMap.get(registration.playerId) || null,
-    }));
   }
 
   // =====================================================
