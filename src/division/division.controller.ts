@@ -6,14 +6,12 @@ import {
   Param,
   Patch,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 
 import { DivisionService } from './division.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { SuperAdminGuard } from '../auth/super-admin.guard.js';
-import { AdminOrSuperAdminGuard } from '../auth/admin-or-super-admin.guard.js';
 
 @Controller('divisions')
 export class DivisionController {
@@ -38,28 +36,6 @@ export class DivisionController {
   @Get('sendleaguemail')
   sendleaguemail() {
     return this.divisionService.sendRunningLeagueEmails();
-  }
-
-  // A logged-in player can apply, but this does not add them to the roster.
-  @UseGuards(JwtAuthGuard)
-  @Post(':divisionId/register')
-  registerForDivision(
-    @Param('divisionId') divisionId: string,
-    @Req() req: any,
-  ) {
-    return this.divisionService.registerForDivision(divisionId, req.user?.playerId);
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Get('registrations/me')
-  findMyRegistrations(@Req() req: any) {
-    return this.divisionService.findMyRegistrations(req.user?.playerId);
-  }
-
-  @UseGuards(JwtAuthGuard, AdminOrSuperAdminGuard)
-  @Get(':divisionId/registrations')
-  findRegistrations(@Param('divisionId') divisionId: string) {
-    return this.divisionService.findRegistrations(divisionId);
   }
 
   @Get(':divisionId')
