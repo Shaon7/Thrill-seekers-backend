@@ -42,6 +42,10 @@ export class Match {
   @Column({nullable:true})
   round: number;
 
+  // Existing matches remain published; generated division fixtures start hidden.
+  @Column({ name: 'is_published', type: 'boolean', default: true })
+  isPublished: boolean;
+
   @Column({
   type: 'timestamp without time zone',
   nullable: true,
