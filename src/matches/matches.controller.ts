@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { AdminGuard } from '../auth/admin.guard.js';
 import { SuperAdminGuard } from '../auth/super-admin.guard.js';
+import { AdminOrSuperAdminGuard } from '../auth/admin-or-super-admin.guard.js';
 import { MatchService } from './matches.service.js';
 
 @Controller('matches')
@@ -51,6 +52,25 @@ export class MatchController {
   @Get('admins')
   findAdmins() {
     return this.matchService.findAdmins();
+  }
+
+  // Admin-only fixture access includes unpublished rounds.
+  @Get('admin/all')
+  @UseGuards(JwtAuthGuard, AdminOrSuperAdminGuard)
+  findAllForAdmins() {
+    return this.matchService.findAllForAdmins();
+  }
+
+  @Get('admin/competition/:competitionId')
+  @UseGuards(JwtAuthGuard, AdminOrSuperAdminGuard)
+  findByCompetitionForAdmins(@Param('competitionId') competitionId: string) {
+    return this.matchService.findByCompetitionForAdmins(competitionId);
+  }
+
+  @Get('admin/:matchId')
+  @UseGuards(JwtAuthGuard, AdminOrSuperAdminGuard)
+  findAdminMatch(@Param('matchId') matchId: string) {
+    return this.matchService.findOne(matchId);
   }
 
   // =====================================================
@@ -92,7 +112,7 @@ export class MatchController {
     @Param('matchId')
     matchId: string,
   ) {
-    return this.matchService.findOne(
+    return this.matchService.findPublishedOne(
       matchId,
     );
   }
@@ -226,6 +246,19 @@ async updateResult(
   }
 
   // =====================================================
+// PUBLISH ONE ROUND
+// SUPERADMIN ONLY
+// =====================================================
+
+@Patch('competition/:competitionId/round/:round/publish')
+@UseGuards(JwtAuthGuard, SuperAdminGuard)
+publishRound(
+  @Param('competitionId') competitionId: string,
+  @Param('round') round: string,
+) {
+  return this.matchService.publishRound(competitionId, Number(round));
+}
+
 // SET DEADLINE FOR AN ENTIRE ROUND
 // SUPERADMIN ONLY
 // =====================================================
