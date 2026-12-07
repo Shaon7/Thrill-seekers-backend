@@ -215,7 +215,16 @@ export class DivisionService {
       : [];
 
     const playerMap = new Map(
-      players.map((player) => [player.playerId, player]),
+      players.map((player) => [
+        player.playerId,
+        {
+          playerId: player.playerId,
+          name: player.name,
+          email: player.email,
+          deviceName: player.deviceName,
+          isAdmin: player.isAdmin,
+        },
+      ]),
     );
 
     return registrations.map((registration) => ({
