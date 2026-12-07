@@ -13,6 +13,7 @@ import { MailModule } from './mail/mail.module.js';
 import { PaymentModule } from './payment/payment.module.js';
 import { NotificationModule } from './notification/notification.module.js';
 import { EloModule } from './elo/elo.module.js';
+import { LeagueRegistrationModule } from './league-registration/league-registration.module.js';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { EloModule } from './elo/elo.module.js';
     PaymentModule,
     NotificationModule,
     EloModule,
+    LeagueRegistrationModule,
   ],
 
   controllers: [

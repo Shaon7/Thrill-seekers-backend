@@ -10,6 +10,7 @@ import { JwtStrategy } from './jwt.strategy.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { AdminGuard } from './admin.guard.js';
 import { SuperAdminGuard } from './super-admin.guard.js';
+import { AdminOrSuperAdminGuard } from './admin-or-super-admin.guard.js';
 import { PlayerOwnershipGuard } from './player-ownership.guard.js';
 import { SuperAdmin } from '../super-admin/super-admin.entity.js';
 import { MailModule } from '../mail/mail.module.js';
@@ -36,6 +37,7 @@ import { MailModule } from '../mail/mail.module.js';
     JwtAuthGuard,
     AdminGuard,
     SuperAdminGuard,
+    AdminOrSuperAdminGuard,
     PlayerOwnershipGuard,
   ],
 
@@ -45,6 +47,7 @@ import { MailModule } from '../mail/mail.module.js';
     JwtAuthGuard,
     AdminGuard,
     SuperAdminGuard,
+    AdminOrSuperAdminGuard,
     PlayerOwnershipGuard,
   ],
 })
