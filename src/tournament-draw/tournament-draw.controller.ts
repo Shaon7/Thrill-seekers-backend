@@ -26,8 +26,8 @@ export class TournamentDrawController {
 
   @Put('pots')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
-  savePots(@Body() body: { pots: Record<string, string[]> }) {
-    return this.service.savePots(body.pots || {});
+  savePot(@Body() body: { pot: number; playerIds: string[] }) {
+    return this.service.savePot(Number(body.pot), body.playerIds || []);
   }
 
   @Post('draw')
