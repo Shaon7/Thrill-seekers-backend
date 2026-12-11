@@ -74,8 +74,11 @@ export class TournamentDrawService {
           allIds.length !== 28 || new Set(allIds).size !== 28) {
         throw new BadRequestException('Each of the four pots must contain exactly seven unique players.');
       }
-      const valid = await manager.getRepository(Player).countBy(allIds.map((playerId) => ({ playerId })));
-      if (valid !== 28) throw new BadRequestException('One or more selected players do not exist.');
+      const foundPlayers = await manager.getRepository(Player).find({
+        select: { playerId: true },
+        where: allIds.map((playerId) => ({ playerId })),
+      });
+      if (foundPlayers.length !== 28) throw new BadRequestException('One or more selected players do not exist.');
       const repository = manager.getRepository(TournamentDrawEntry);
       await repository.clear();
       await repository.save([1, 2, 3, 4].flatMap((pot) =>
