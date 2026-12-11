@@ -27,6 +27,16 @@ export class TournamentDrawService {
     return state;
   }
 
+  // Returns every player in the main player table, including manually added players.
+  // Keep this endpoint independent from draw tables so the player list can load
+  // even before the tournament-draw SQL migration has been applied.
+  async getAllPlayersForDraw() {
+    return this.players.find({
+      select: { playerId: true, name: true },
+      order: { id: 'ASC' },
+    });
+  }
+
   async getPublicTable() {
     const entries = await this.entries.find({ order: { groupName: 'ASC', pot: 'ASC' } });
     const ids = entries.map((entry) => entry.playerId);
@@ -44,13 +54,11 @@ export class TournamentDrawService {
   }
 
   async getAdminState() {
-    const [entries, players, state] = await Promise.all([
+    const [entries, state] = await Promise.all([
       this.entries.find({ order: { pot: 'ASC', drawOrder: 'ASC' } }),
-      this.players.find({ select: { playerId: true, name: true }, order: { name: 'ASC' } }),
       this.state(),
     ]);
     return {
-      players,
       pots: [1, 2, 3, 4].map((pot) => entries.filter((entry) => entry.pot === pot)),
       groups: GROUPS.map((group) => ({
         group,

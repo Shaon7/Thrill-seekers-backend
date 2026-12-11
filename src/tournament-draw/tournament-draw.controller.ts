@@ -12,6 +12,12 @@ export class TournamentDrawController {
     return this.service.getPublicTable();
   }
 
+  @Get('players')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  getAllPlayersForDraw() {
+    return this.service.getAllPlayersForDraw();
+  }
+
   @Get('admin')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   getAdminState() {
