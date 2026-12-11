@@ -69,30 +69,45 @@ export class TournamentDrawService {
     };
   }
 
-  async savePots(pots: Record<string, string[]>) {
+  async savePot(pot: number, playerIds: string[]) {
+    if (![1, 2, 3, 4].includes(pot)) {
+      throw new BadRequestException('Pot must be between 1 and 4.');
+    }
+    if (!Array.isArray(playerIds) || playerIds.length > 7 || new Set(playerIds).size !== playerIds.length) {
+      throw new BadRequestException('A pot can contain 0 to 7 unique players.');
+    }
+
     return this.dataSource.transaction(async (manager) => {
       const state = await this.state(manager);
       if (state.isFinalized) throw new ConflictException('The tournament draw is finalized.');
-      const existing = await manager.getRepository(TournamentDrawEntry).find();
-      if (existing.some((entry) => entry.drawOrder !== null)) {
-        throw new ConflictException('Undo all draw selections before changing pots.');
-      }
-      const allIds = [1, 2, 3, 4].flatMap((pot) => pots[String(pot)] || []);
-      if ([1, 2, 3, 4].some((pot) => (pots[String(pot)] || []).length !== 7) ||
-          allIds.length !== 28 || new Set(allIds).size !== 28) {
-        throw new BadRequestException('Each of the four pots must contain exactly seven unique players.');
-      }
-      const foundPlayers = await manager.getRepository(Player).find({
-        select: { playerId: true },
-        where: allIds.map((playerId) => ({ playerId })),
-      });
-      if (foundPlayers.length !== 28) throw new BadRequestException('One or more selected players do not exist.');
       const repository = manager.getRepository(TournamentDrawEntry);
-      await repository.clear();
-      await repository.save([1, 2, 3, 4].flatMap((pot) =>
-        (pots[String(pot)] || []).map((playerId) => repository.create({ playerId, pot, groupName: null, drawOrder: null })),
-      ));
-      return { success: true, message: 'Four pots saved.' };
+      const existing = await repository.find();
+      if (existing.some((entry) => entry.drawOrder !== null)) {
+        throw new ConflictException('Pot assignments are locked after the draw starts.');
+      }
+
+      const otherPotIds = new Set(existing.filter((entry) => entry.pot !== pot).map((entry) => entry.playerId));
+      if (playerIds.some((playerId) => otherPotIds.has(playerId))) {
+        throw new BadRequestException('A player can be assigned to only one pot.');
+      }
+
+      if (playerIds.length) {
+        const foundPlayers = await manager.getRepository(Player).find({
+          select: { playerId: true },
+          where: playerIds.map((playerId) => ({ playerId })),
+        });
+        if (foundPlayers.length !== playerIds.length) {
+          throw new BadRequestException('One or more selected players do not exist.');
+        }
+      }
+
+      await repository.delete({ pot });
+      if (playerIds.length) {
+        await repository.save(playerIds.map((playerId) => repository.create({
+          playerId, pot, groupName: null, drawOrder: null,
+        })));
+      }
+      return { success: true, message: `Pot ${pot} saved with ${playerIds.length} player(s).` };
     });
   }
 
@@ -101,21 +116,28 @@ export class TournamentDrawService {
       const state = await this.state(manager);
       if (state.isFinalized) throw new ConflictException('The tournament draw is finalized.');
       const repository = manager.getRepository(TournamentDrawEntry);
-      const entries = await repository.find({ order: { drawOrder: 'ASC' } });
-      if (entries.length !== 28) throw new BadRequestException('Assign all 28 players to four pots before drawing.');
-      const nextPot = [1, 2, 3, 4].find((pot) => entries.filter((e) => e.pot === pot && e.groupName).length < 7);
-      if (!nextPot) throw new ConflictException('All players have been drawn.');
-      if (entries.some((e) => e.pot < nextPot && !e.groupName)) {
-        throw new ConflictException('Complete the previous pot before drawing the next pot.');
+      const entries = await repository.find();
+      const counts = [1, 2, 3, 4].map((pot) => entries.filter((entry) => entry.pot === pot).length);
+      if (counts.some((count) => count !== 7) || entries.length !== 28 || new Set(entries.map((entry) => entry.playerId)).size !== 28) {
+        throw new BadRequestException('Save exactly seven unique players in each of the four pots before drawing.');
       }
-      const availablePlayers = entries.filter((e) => e.pot === nextPot && !e.groupName);
-      const availableGroups = GROUPS.filter((group) => !entries.some((e) => e.pot === nextPot && e.groupName === group));
-      const player = availablePlayers[Math.floor(Math.random() * availablePlayers.length)];
-      const groupName = availableGroups[Math.floor(Math.random() * availableGroups.length)];
+
+      const drawn = entries.filter((entry) => entry.drawOrder !== null);
+      const nextOrder = drawn.length + 1;
+      if (nextOrder > 28) throw new ConflictException('All players have been drawn.');
+
+      // Fixed sequence: Group A Pots 1–4, then Group B Pots 1–4, through Group G.
+      const groupName = GROUPS[Math.floor((nextOrder - 1) / 4)];
+      const nextPot = ((nextOrder - 1) % 4) + 1;
+      const player = entries
+        .filter((entry) => entry.pot === nextPot && entry.drawOrder === null)
+        .sort(() => Math.random() - 0.5)[0];
+
+      if (!player) throw new ConflictException(`No available player remains in Pot ${nextPot}.`);
       player.groupName = groupName;
-      player.drawOrder = Math.max(0, ...entries.map((e) => e.drawOrder || 0)) + 1;
+      player.drawOrder = nextOrder;
       await repository.save(player);
-      return { success: true, selection: player, history: [...entries.filter((e) => e.drawOrder !== null), player] };
+      return { success: true, selection: player, history: [...drawn, player].sort((a, b) => a.drawOrder! - b.drawOrder!) };
     });
   }
 
