@@ -14,6 +14,7 @@ import { PaymentModule } from './payment/payment.module.js';
 import { NotificationModule } from './notification/notification.module.js';
 import { EloModule } from './elo/elo.module.js';
 import { LeagueRegistrationModule } from './league-registration/league-registration.module.js';
+import { TournamentDrawModule } from './tournament-draw/tournament-draw.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { LeagueRegistrationModule } from './league-registration/league-registrat
     NotificationModule,
     EloModule,
     LeagueRegistrationModule,
+    TournamentDrawModule,
   ],
 
   controllers: [
