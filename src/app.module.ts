@@ -15,32 +15,22 @@ import { NotificationModule } from './notification/notification.module.js';
 import { EloModule } from './elo/elo.module.js';
 import { LeagueRegistrationModule } from './league-registration/league-registration.module.js';
 import { TournamentDrawModule } from './tournament-draw/tournament-draw.module.js';
+import { BidAuctionModule } from './bid-auction/bid-auction.module.js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-    }),
-
+    ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
-
-        url: configService.get<string>(
-          'DATABASE_URL',
-        ),
-
+        url: configService.get<string>('DATABASE_URL'),
         ssl: true,
-
         autoLoadEntities: true,
-
         synchronize: false,
       }),
     }),
-
     PlayerModule,
     MatchesModule,
     DivisionModule,
@@ -53,14 +43,9 @@ import { TournamentDrawModule } from './tournament-draw/tournament-draw.module.j
     EloModule,
     LeagueRegistrationModule,
     TournamentDrawModule,
+    BidAuctionModule,
   ],
-
-  controllers: [
-    AppController,
-  ],
-
-  providers: [
-    AppService,
-  ],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}
