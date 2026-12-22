@@ -84,7 +84,8 @@ export class BidAuctionService {
       if (playerIds.some(id => soldIds.has(id))) throw new BadRequestException('A sold player cannot be removed or re-added.');
       const found = playerIds.length ? await manager.getRepository(Player).find({ select: { playerId: true }, where: playerIds.map(playerId => ({ playerId })) }) : [];
       if (found.length !== playerIds.length) throw new BadRequestException('One or more player IDs do not exist in the player directory.');
-      await repo.delete(existing.filter(p => !soldIds.has(p.playerId) && !playerIds.includes(p.playerId)).map(p => p.id));
+      const removeIds = existing.filter(p => !soldIds.has(p.playerId) && !playerIds.includes(p.playerId)).map(p => p.id);
+      if (removeIds.length) await repo.delete(removeIds);
       const present = new Set(existing.map(p => p.playerId));
       const additions = playerIds.filter(id => !present.has(id));
       if (additions.length) await repo.save(additions.map(playerId => repo.create({ playerId, status: 'AVAILABLE', purchasePrice: null, teamId: null, auctionOrder: null })));
