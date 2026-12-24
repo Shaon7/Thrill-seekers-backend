@@ -82,7 +82,7 @@ export class BidAuctionService {
 
   async savePool(bigTimePlayerIds: string[], epicPlayerIds: string[], showTimePlayerIds: string[], captains: { playerId: string; teamId: number }[]) {
     const lists = [bigTimePlayerIds, epicPlayerIds, showTimePlayerIds];
-    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length !== 10 || !Array.isArray(epicPlayerIds) || epicPlayerIds.length !== 15 || !Array.isArray(showTimePlayerIds) || showTimePlayerIds.length !== 18 || lists.some(x => new Set(x).size !== x.length) || lists.some((x,i) => x.some(id => lists.some((y,j) => i !== j && y.includes(id)))) throw new BadRequestException('Set exactly 10 Big Time, 15 Epic and 18 Show Time players, without duplicates.');
+    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length !== 10 || !Array.isArray(epicPlayerIds) || epicPlayerIds.length !== 15 || !Array.isArray(showTimePlayerIds) || showTimePlayerIds.length !== 18 || lists.some(x => new Set(x).size !== x.length) || lists.some((x,i) => x.some(id => lists.some((y,j) => i !== j && y.includes(id))))) throw new BadRequestException('Set exactly 10 Big Time, 15 Epic and 18 Show Time players, without duplicates.');
     if (!Array.isArray(captains) || captains.length !== 5 || new Set(captains.map(x => x.playerId)).size !== 5 || new Set(captains.map(x => Number(x.teamId))).size !== 5) throw new BadRequestException('Assign five unique captain players, one per team.');
     const ids = [...bigTimePlayerIds, ...epicPlayerIds, ...showTimePlayerIds, ...captains.map(x => x.playerId)]; if (new Set(ids).size !== 48) throw new BadRequestException('Select 48 unique players total, including five captains.');
     return this.dataSource.transaction(async manager => {
