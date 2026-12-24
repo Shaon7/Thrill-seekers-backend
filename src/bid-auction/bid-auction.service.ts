@@ -7,9 +7,13 @@ import { BidAuctionPlayer } from './bid-auction-player.entity.js';
 import { BidAuctionState } from './bid-auction-state.entity.js';
 import { BidAuctionBid } from './bid-auction-bid.entity.js';
 
-const BASE_PRICE = 100;
-const TEAM_BUDGET = 5000;
-const SQUAD_SIZE = 7;
+const STANDARD_BASE_PRICE = 100;
+const BIG_TIME_BASE_PRICE = 300;
+const TEAM_BUDGET = 6000;
+const TEAM_COUNT = 5;
+const MIN_SQUAD_SIZE = 9;
+const MAX_SQUAD_SIZE = 10;
+const BIG_TIME_PER_TEAM = 2;
 
 @Injectable()
 export class BidAuctionService {
@@ -24,11 +28,13 @@ export class BidAuctionService {
 
   private async ensureSetup(manager = this.dataSource.manager) {
     const teamRepo = manager.getRepository(BidAuctionTeam);
-    const defaults = ['Team A', 'Team B', 'Team C', 'Team D'];
+    const defaults = ['Team A', 'Team B', 'Team C', 'Team D', 'Team E'];
     const currentTeams = await teamRepo.find({ order: { id: 'ASC' } });
-    for (let i = currentTeams.length; i < 4; i++) {
-      await teamRepo.save(teamRepo.create({ teamName: defaults[i], budget: TEAM_BUDGET, squadLimit: SQUAD_SIZE }));
+    for (let i = currentTeams.length; i < TEAM_COUNT; i++) {
+      await teamRepo.save(teamRepo.create({ teamName: defaults[i], budget: TEAM_BUDGET, squadLimit: MAX_SQUAD_SIZE }));
     }
+    if (currentTeams.length > 0 && currentTeams.length < TEAM_COUNT) throw new ConflictException('Auction setup has fewer than five teams; reset the setup before starting.');
+    await teamRepo.update({}, { budget: TEAM_BUDGET, squadLimit: MAX_SQUAD_SIZE });
     let state = await manager.getRepository(BidAuctionState).findOne({ where: { id: 1 } });
     if (!state) state = await manager.getRepository(BidAuctionState).save({
       id: 1, auctionStarted: false, auctionEnded: false, currentPlayerId: null, currentBid: BASE_PRICE, leadingTeamId: null,
@@ -48,7 +54,7 @@ export class BidAuctionService {
     const names = new Map(players.map(p => [p.playerId, p.name]));
     const teamById = new Map(teams.map(t => [t.id, t]));
     return {
-      settings: { basePrice: BASE_PRICE, budget: TEAM_BUDGET, squadSize: SQUAD_SIZE, bidIncrements: [50, 100] },
+      settings: { basePrice: STANDARD_BASE_PRICE, standardBasePrice: STANDARD_BASE_PRICE, bigTimeBasePrice: BIG_TIME_BASE_PRICE, budget: TEAM_BUDGET, minSquadSize: MIN_SQUAD_SIZE, maxSquadSize: MAX_SQUAD_SIZE, bigTimePerTeam: BIG_TIME_PER_TEAM, totalPlayers: 48, bidIncrements: [50, 100] },
       state,
       teams: teams.map(team => ({
         ...team,
@@ -71,7 +77,9 @@ export class BidAuctionService {
     return { success: true, team };
   }
 
-  async savePool(playerIds: string[]) {
+  async savePool(bigTimePlayerIds: string[], standardPlayerIds: string[]) {
+    const playerIds = [...bigTimePlayerIds, ...standardPlayerIds];
+    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length > 10 || !Array.isArray(standardPlayerIds) || standardPlayerIds.length > 38 || new Set(bigTimePlayerIds).size !== bigTimePlayerIds.length || new Set(standardPlayerIds).size !== standardPlayerIds.length || bigTimePlayerIds.some(id => standardPlayerIds.includes(id))) throw new BadRequestException('Use separate unique lists: up to 10 Big Time and 38 Standard players; no player may be in both categories.');
     if (!Array.isArray(playerIds) || new Set(playerIds).size !== playerIds.length || playerIds.some(id => !id || typeof id !== 'string')) {
       throw new BadRequestException('Provide a unique list of player IDs.');
     }
@@ -88,7 +96,9 @@ export class BidAuctionService {
       if (removeIds.length) await repo.delete(removeIds);
       const present = new Set(existing.map(p => p.playerId));
       const additions = playerIds.filter(id => !present.has(id));
-      if (additions.length) await repo.save(additions.map(playerId => repo.create({ playerId, status: 'AVAILABLE', purchasePrice: null, teamId: null, auctionOrder: null })));
+      if (additions.length) await repo.save(additions.map(playerId => repo.create({ playerId, category: bigTimePlayerIds.includes(playerId) ? 'BIG_TIME' : 'STANDARD', status: 'AVAILABLE', purchasePrice: null, teamId: null, auctionOrder: null })));
+      for (const item of existing.filter(p => playerIds.includes(p.playerId) && p.status !== 'SOLD')) { item.category = bigTimePlayerIds.includes(item.playerId) ? 'BIG_TIME' : 'STANDARD'; await repo.save(item); }
+      if (playerIds.length !== 48) throw new BadRequestException('Auction pool must contain exactly 48 players (10 Big Time + 38 Standard).');
       return { success: true, message: 'Auction player pool saved.', total: playerIds.length };
     });
   }
@@ -105,7 +115,7 @@ export class BidAuctionService {
       picked.status = 'SELECTED';
       await repo.save(picked);
       state.currentPlayerId = picked.playerId;
-      state.currentBid = BASE_PRICE;
+      state.currentBid = picked.category === 'BIG_TIME' ? BIG_TIME_BASE_PRICE : STANDARD_BASE_PRICE;
       state.leadingTeamId = null;
       state.updatedAt = new Date();
       await manager.getRepository(BidAuctionState).save(state);
@@ -139,10 +149,11 @@ export class BidAuctionService {
       const team = await teamRepo.findOne({ where: { id: teamId } });
       if (!team) throw new NotFoundException('Team not found.');
       const signed = await poolRepo.find({ where: { teamId, status: 'SOLD' } });
-      if (signed.length >= team.squadLimit) throw new BadRequestException(team.teamName + ' has already filled its squad.');
+      if (signed.length >= MAX_SQUAD_SIZE) throw new BadRequestException(team.teamName + ' has already filled its 10-player squad.');
+      if (player.category === 'BIG_TIME' && signed.filter(p => p.category === 'BIG_TIME').length >= BIG_TIME_PER_TEAM) throw new BadRequestException(team.teamName + ' already has two Big Time players.');
       const spent = signed.reduce((sum, p) => sum + (p.purchasePrice || 0), 0);
       const nextBid = state.currentBid + increment;
-      const reserve = (team.squadLimit - signed.length - 1) * BASE_PRICE;
+      const reserve = (MAX_SQUAD_SIZE - signed.length - 1) * STANDARD_BASE_PRICE;
       if (nextBid > team.budget - spent - reserve) throw new BadRequestException(team.teamName + ' must reserve ৳' + reserve + ' for remaining squad slots.');
       state.currentBid = nextBid;
       state.leadingTeamId = teamId;
@@ -164,7 +175,8 @@ export class BidAuctionService {
       if (!team) throw new NotFoundException('Select a valid winning team.');
       const signed = await poolRepo.find({ where: { teamId, status: 'SOLD' } });
       const spent = signed.reduce((sum, p) => sum + (p.purchasePrice || 0), 0);
-      if (signed.length >= team.squadLimit) throw new BadRequestException(team.teamName + ' has no empty squad slots.');
+      if (signed.length >= MAX_SQUAD_SIZE) throw new BadRequestException(team.teamName + ' has no empty squad slots.');
+      if (player.category === 'BIG_TIME' && signed.filter(p => p.category === 'BIG_TIME').length >= BIG_TIME_PER_TEAM) throw new BadRequestException(team.teamName + ' already has two Big Time players.');
       const reserve = (team.squadLimit - signed.length - 1) * BASE_PRICE;
       if (state.currentBid > team.budget - spent - reserve) throw new BadRequestException(team.teamName + ' cannot afford this player and still complete its squad.');
       player.status = 'SOLD';
@@ -173,7 +185,7 @@ export class BidAuctionService {
       player.auctionOrder = (await poolRepo.count({ where: { status: 'SOLD' } })) + 1;
       await poolRepo.save(player);
       state.currentPlayerId = null;
-      state.currentBid = BASE_PRICE;
+      state.currentBid = STANDARD_BASE_PRICE;
       state.leadingTeamId = null;
       state.updatedAt = new Date();
       await manager.getRepository(BidAuctionState).save(state);
@@ -225,9 +237,8 @@ export class BidAuctionService {
     const teams = await this.teams.find();
     const sold = await this.pool.find({ where: { status: 'SOLD' } });
     const counts = teams.map(team => sold.filter(player => player.teamId === team.id).length);
-    if (counts.length !== 4 || counts.some(count => count !== SQUAD_SIZE)) {
-      throw new BadRequestException('End auction only when all four teams have signed exactly seven players.');
-    }
+    const bigTimeCounts = teams.map(team => sold.filter(player => player.teamId === team.id && player.category === 'BIG_TIME').length);
+    if (counts.length !== TEAM_COUNT || counts.some(count => count < MIN_SQUAD_SIZE || count > MAX_SQUAD_SIZE) || bigTimeCounts.some(count => count !== BIG_TIME_PER_TEAM) || sold.length !== 48) throw new BadRequestException('Finish with 48 players sold, 9–10 players per team, and exactly two Big Time players per team.');
     if (state.currentPlayerId) throw new ConflictException('Finish or mark the current player unsold first.');
     state.auctionEnded = true;
     state.updatedAt = new Date();
