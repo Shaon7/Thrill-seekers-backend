@@ -19,12 +19,12 @@ export class BidAuctionController {
   }
 
   @Put('pool')
-  savePool(@Body() body: { bigTimePlayerIds: string[]; standardPlayerIds: string[] }) {
-    return this.service.savePool(body.bigTimePlayerIds || [], body.standardPlayerIds || []);
+  savePool(@Body() body: { bigTimePlayerIds: string[]; epicPlayerIds: string[]; showTimePlayerIds: string[]; captains: { playerId: string; teamId: number }[] }) {
+    return this.service.savePool(body.bigTimePlayerIds || [], body.epicPlayerIds || [], body.showTimePlayerIds || [], body.captains || []);
   }
 
   @Post('pick-random')
-  pickRandom(@Body() body: { category?: 'BIG_TIME' | 'STANDARD' }) {
+  pickRandom(@Body() body: { category?: 'BIG_TIME' | 'EPIC' | 'SHOW_TIME' }) {
     return this.service.pickRandom(body?.category);
   }
 

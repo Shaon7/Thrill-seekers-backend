@@ -8,7 +8,7 @@ export class BidAuctionTeam {
   @Column({ name: 'team_name', type: 'varchar', length: 80 })
   teamName: string;
 
-  @Column({ type: 'integer', default: 5000 })
+  @Column({ type: 'integer', default: 5500 })
   budget: number;
 
   @Column({ name: 'squad_limit', type: 'smallint', default: 7 })
