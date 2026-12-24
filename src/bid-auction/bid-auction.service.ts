@@ -175,7 +175,7 @@ export class BidAuctionService {
       const spent = signed.reduce((sum, p) => sum + (p.purchasePrice || 0), 0);
       if (signed.length >= MAX_SQUAD_SIZE) throw new BadRequestException(team.teamName + ' has no empty squad slots.');
       if (player.category === 'BIG_TIME' && signed.filter(p => p.category === 'BIG_TIME').length >= BIG_TIME_PER_TEAM) throw new BadRequestException(team.teamName + ' already has two Big Time players.');
-      const reserve = (MAX_SQUAD_SIZE - signed.length - 1) * STANDARD_BASE_PRICE;
+      const reserve = (MAX_SQUAD_SIZE - signed.length - 1) * SHOW_TIME_BASE_PRICE;
       if (state.currentBid > team.budget - spent - reserve) throw new BadRequestException(team.teamName + ' cannot afford this player and still complete its squad.');
       player.status = 'SOLD';
       player.teamId = teamId;
@@ -201,7 +201,7 @@ export class BidAuctionService {
       player.status = 'UNSOLD';
       await repo.save(player);
       state.currentPlayerId = null;
-      state.currentBid = STANDARD_BASE_PRICE;
+      state.currentBid = SHOW_TIME_BASE_PRICE;
       state.leadingTeamId = null;
       state.updatedAt = new Date();
       await manager.getRepository(BidAuctionState).save(state);
@@ -222,7 +222,7 @@ export class BidAuctionService {
       last.auctionOrder = null;
       await repo.save(last);
       state.currentPlayerId = null;
-      state.currentBid = STANDARD_BASE_PRICE;
+      state.currentBid = SHOW_TIME_BASE_PRICE;
       state.leadingTeamId = null;
       state.updatedAt = new Date();
       await manager.getRepository(BidAuctionState).save(state);
