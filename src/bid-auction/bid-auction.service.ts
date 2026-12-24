@@ -92,7 +92,7 @@ export class BidAuctionService {
       const repo=manager.getRepository(BidAuctionPlayer); const old=await repo.find(); if(old.some(p=>p.status==='SOLD' && p.purchasePrice!==0 && !ids.includes(p.playerId))) throw new BadRequestException('Cannot remove a player already sold.');
       await repo.delete(old.filter(p=>p.status!=='SOLD' || p.purchasePrice===0).map(p=>p.id));
       const cat=new Map<string,string>(); bigTimePlayerIds.forEach(id=>cat.set(id,'BIG_TIME')); epicPlayerIds.forEach(id=>cat.set(id,'EPIC')); showTimePlayerIds.forEach(id=>cat.set(id,'SHOW_TIME')); const captainTeam=new Map(captains.map(c=>[c.playerId,Number(c.teamId)]));
-      const rows=ids.filter(id=>!old.some(p=>p.playerId===id && p.status==='SOLD' && p.purchasePrice!==0)).map(playerId=>repo.create({playerId,category:captainTeam.has(playerId)?'CAPTAIN':cat.get(playerId),status:captainTeam.has(playerId)?'SOLD':'AVAILABLE',purchasePrice:captainTeam.has(playerId)?0:null,teamId:captainTeam.get(playerId)??null,auctionOrder:captainTeam.has(playerId)?0:null})); await repo.save(rows);
+      const rows=ids.filter(id=>!old.some(p=>p.playerId===id && p.status==='SOLD' && p.purchasePrice!==0)).map(playerId=>repo.create({playerId,category:captainTeam.has(playerId)?'CAPTAIN':cat.get(playerId)!,status:captainTeam.has(playerId)?'SOLD':'AVAILABLE',purchasePrice:captainTeam.has(playerId)?0:null,teamId:captainTeam.get(playerId)??null,auctionOrder:captainTeam.has(playerId)?0:null})); await repo.save(rows);
       return {success:true,message:'Saved 43 auction players and five free captains.',total:48,bigTime:10,epic:15,showTime:18,captains:5};
     });
   }
