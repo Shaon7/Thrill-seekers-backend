@@ -24,8 +24,8 @@ export class BidAuctionController {
   }
 
   @Post('pick-random')
-  pickRandom() {
-    return this.service.pickRandom();
+  pickRandom(@Body() body: { category?: 'BIG_TIME' | 'STANDARD' }) {
+    return this.service.pickRandom(body?.category);
   }
 
   @Post('start')
