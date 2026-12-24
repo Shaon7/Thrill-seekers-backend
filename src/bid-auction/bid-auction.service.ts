@@ -80,7 +80,7 @@ export class BidAuctionService {
 
   async savePool(bigTimePlayerIds: string[], standardPlayerIds: string[]) {
     const playerIds = [...bigTimePlayerIds, ...standardPlayerIds];
-    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length > 10 || !Array.isArray(standardPlayerIds) || standardPlayerIds.length > 38 || new Set(bigTimePlayerIds).size !== bigTimePlayerIds.length || new Set(standardPlayerIds).size !== standardPlayerIds.length || bigTimePlayerIds.some(id => standardPlayerIds.includes(id))) throw new BadRequestException('Use separate unique lists: up to 10 Big Time and 38 Standard players; no player may be in both categories.');
+    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length !== 10 || !Array.isArray(standardPlayerIds) || standardPlayerIds.length !== 38 || new Set(bigTimePlayerIds).size !== bigTimePlayerIds.length || new Set(standardPlayerIds).size !== standardPlayerIds.length || bigTimePlayerIds.some(id => standardPlayerIds.includes(id))) throw new BadRequestException('Use separate unique lists: up to 10 Big Time and 38 Standard players; no player may be in both categories.');
     if (!Array.isArray(playerIds) || new Set(playerIds).size !== playerIds.length || playerIds.some(id => !id || typeof id !== 'string')) {
       throw new BadRequestException('Provide a unique list of player IDs.');
     }
