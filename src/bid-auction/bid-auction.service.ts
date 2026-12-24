@@ -33,8 +33,9 @@ export class BidAuctionService {
     for (let i = currentTeams.length; i < TEAM_COUNT; i++) {
       await teamRepo.save(teamRepo.create({ teamName: defaults[i], budget: TEAM_BUDGET, squadLimit: MAX_SQUAD_SIZE }));
     }
-    if (currentTeams.length > 0 && currentTeams.length < TEAM_COUNT) throw new ConflictException('Auction setup has fewer than five teams; reset the setup before starting.');
-    await teamRepo.update({}, { budget: TEAM_BUDGET, squadLimit: MAX_SQUAD_SIZE });
+    const allTeams = await teamRepo.find({ order: { id: 'ASC' } });
+    if (allTeams.length !== TEAM_COUNT) throw new ConflictException('Auction must be configured with exactly five teams.');
+    for (const team of allTeams) { team.budget = TEAM_BUDGET; team.squadLimit = MAX_SQUAD_SIZE; await teamRepo.save(team); }
     let state = await manager.getRepository(BidAuctionState).findOne({ where: { id: 1 } });
     if (!state) state = await manager.getRepository(BidAuctionState).save({
       id: 1, auctionStarted: false, auctionEnded: false, currentPlayerId: null, currentBid: BASE_PRICE, leadingTeamId: null,
