@@ -12,6 +12,9 @@ export class BidAuctionPlayer {
   @Column({ type: 'varchar', length: 16, default: 'AVAILABLE' })
   status: string;
 
+  @Column({ type: 'varchar', length: 16, default: 'STANDARD' })
+  category: string;
+
   @Column({ name: 'purchase_price', type: 'integer', nullable: true })
   purchasePrice: number | null;
 
