@@ -105,7 +105,7 @@ export class BidAuctionService {
       const repo = manager.getRepository(BidAuctionPlayer);
       const configuredPool = await repo.find();
       if (configuredPool.length !== 48 || configuredPool.filter(p => p.category === 'BIG_TIME').length !== 10 || configuredPool.filter(p => p.category === 'EPIC').length !== 15 || configuredPool.filter(p => p.category === 'SHOW_TIME').length !== 18 || configuredPool.filter(p => p.category === 'CAPTAIN').length !== 5) throw new BadRequestException('Complete the auction pool first: 10 Big Time, 15 Epic, 18 Show Time and five captains are required.');
-      if (category && !['BIG_TIME', 'EPIC', 'SHOW_TIME'].includes(category)) throw new BadRequestException('Auction category must be BIG_TIME or STANDARD.');
+      if (category && !['BIG_TIME', 'EPIC', 'SHOW_TIME'].includes(category)) throw new BadRequestException('Auction category must be BIG_TIME, EPIC or SHOW_TIME.');
       const available = await repo.find({ where: [{ status: 'AVAILABLE', ...(category ? { category } : {}) }, { status: 'UNSOLD', ...(category ? { category } : {}) }] });
       if (!available.length) throw new NotFoundException('No available or unsold players remain in the auction pool.');
       const picked = available[Math.floor(Math.random() * available.length)];
@@ -151,7 +151,7 @@ export class BidAuctionService {
       if (player.category === 'EPIC' && signed.filter(p => p.category === 'EPIC').length >= EPIC_PER_TEAM) throw new BadRequestException(team.teamName + ' already has three Epic players.');
       const spent = signed.reduce((sum, p) => sum + (p.purchasePrice || 0), 0);
       const nextBid = state.currentBid + increment;
-      const reserve = (MAX_SQUAD_SIZE - signed.length - 1) * STANDARD_BASE_PRICE;
+      const reserve = (MAX_SQUAD_SIZE - signed.length - 1) * SHOW_TIME_BASE_PRICE;
       if (nextBid > team.budget - spent - reserve) throw new BadRequestException(team.teamName + ' must reserve ৳' + reserve + ' for remaining squad slots.');
       state.currentBid = nextBid;
       state.leadingTeamId = teamId;
