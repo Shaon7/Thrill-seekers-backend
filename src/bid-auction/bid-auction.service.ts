@@ -90,7 +90,8 @@ export class BidAuctionService {
       const teams = await manager.getRepository(BidAuctionTeam).find(); if (captains.some(c => !teams.some(t => t.id === Number(c.teamId)))) throw new BadRequestException('Captain assignment must use a valid team.');
       const found = ids.length ? await manager.getRepository(Player).find({select:{playerId:true},where:ids.map(playerId=>({playerId}))}) : []; if(found.length!==ids.length) throw new BadRequestException('One or more selected player IDs are not in the directory.');
       const repo=manager.getRepository(BidAuctionPlayer); const old=await repo.find(); if(old.some(p=>p.status==='SOLD' && p.purchasePrice!==0 && !ids.includes(p.playerId))) throw new BadRequestException('Cannot remove a player already sold.');
-      await repo.delete(old.filter(p=>p.status!=='SOLD' || p.purchasePrice===0).map(p=>p.id));
+      const removableIds = old.filter(p=>p.status!=='SOLD' || p.purchasePrice===0).map(p=>p.id);
+      if (removableIds.length > 0) await repo.delete(removableIds);
       const cat=new Map<string,string>(); bigTimePlayerIds.forEach(id=>cat.set(id,'BIG_TIME')); epicPlayerIds.forEach(id=>cat.set(id,'EPIC')); showTimePlayerIds.forEach(id=>cat.set(id,'SHOW_TIME')); const captainTeam=new Map(captains.map(c=>[c.playerId,Number(c.teamId)]));
       const rows=ids.filter(id=>!old.some(p=>p.playerId===id && p.status==='SOLD' && p.purchasePrice!==0)).map(playerId=>repo.create({playerId,category:captainTeam.has(playerId)?'CAPTAIN':cat.get(playerId)!,status:captainTeam.has(playerId)?'SOLD':'AVAILABLE',purchasePrice:captainTeam.has(playerId)?0:null,teamId:captainTeam.get(playerId)??null,auctionOrder:captainTeam.has(playerId)?0:null})); await repo.save(rows);
       return {success:true,message:'Auction player list saved.',total:ids.length,bigTime:bigTimePlayerIds.length,epic:epicPlayerIds.length,showTime:showTimePlayerIds.length,captains:captains.length};
