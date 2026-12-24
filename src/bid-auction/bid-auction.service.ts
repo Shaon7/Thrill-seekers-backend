@@ -111,7 +111,8 @@ export class BidAuctionService {
       const repo = manager.getRepository(BidAuctionPlayer);
       const configuredPool = await repo.find();
       if (configuredPool.length !== 48 || configuredPool.filter(p => p.category === 'BIG_TIME').length !== 10 || configuredPool.filter(p => p.category === 'STANDARD').length !== 38) throw new BadRequestException('Complete the auction pool first: exactly 10 Big Time and 38 Standard players are required.');
-      if (category && !['BIG_TIME', 'STANDARD'].includes(category)) throw new BadRequestException('Auction category must be BIG_TIME or STANDARD.');\n      const available = await repo.find({ where: [{ status: 'AVAILABLE', ...(category ? { category } : {}) }, { status: 'UNSOLD', ...(category ? { category } : {}) }] });
+      if (category && !['BIG_TIME', 'STANDARD'].includes(category)) throw new BadRequestException('Auction category must be BIG_TIME or STANDARD.');
+      const available = await repo.find({ where: [{ status: 'AVAILABLE', ...(category ? { category } : {}) }, { status: 'UNSOLD', ...(category ? { category } : {}) }] });
       if (!available.length) throw new NotFoundException('No available or unsold players remain in the auction pool.');
       const picked = available[Math.floor(Math.random() * available.length)];
       picked.status = 'SELECTED';
