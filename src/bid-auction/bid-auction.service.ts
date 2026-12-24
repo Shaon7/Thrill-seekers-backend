@@ -10,7 +10,7 @@ import { BidAuctionBid } from './bid-auction-bid.entity.js';
 const SHOW_TIME_BASE_PRICE = 100;
 const EPIC_BASE_PRICE = 500;
 const BIG_TIME_BASE_PRICE = 1000;
-const TEAM_BUDGET = 5500;
+const TEAM_BUDGET = 10000;
 const TEAM_COUNT = 5;
 const MIN_SQUAD_SIZE = 9;
 const MAX_SQUAD_SIZE = 10;
@@ -88,7 +88,7 @@ export class BidAuctionService {
     return this.dataSource.transaction(async manager => {
       const state = await this.ensureSetup(manager); if (state.auctionStarted) throw new ConflictException('Pool is locked after auction starts.');
       const teams = await manager.getRepository(BidAuctionTeam).find(); if (captains.some(c => !teams.some(t => t.id === Number(c.teamId)))) throw new BadRequestException('Captain assignment must use a valid team.');
-      const found = await manager.getRepository(Player).find({select:{playerId:true},where:ids.map(playerId=>({playerId}))}); if(found.length!==48) throw new BadRequestException('One or more player IDs are not in the directory.');
+      const found = ids.length ? await manager.getRepository(Player).find({select:{playerId:true},where:ids.map(playerId=>({playerId}))}) : []; if(found.length!==ids.length) throw new BadRequestException('One or more selected player IDs are not in the directory.');
       const repo=manager.getRepository(BidAuctionPlayer); const old=await repo.find(); if(old.some(p=>p.status==='SOLD' && p.purchasePrice!==0 && !ids.includes(p.playerId))) throw new BadRequestException('Cannot remove a player already sold.');
       await repo.delete(old.filter(p=>p.status!=='SOLD' || p.purchasePrice===0).map(p=>p.id));
       const cat=new Map<string,string>(); bigTimePlayerIds.forEach(id=>cat.set(id,'BIG_TIME')); epicPlayerIds.forEach(id=>cat.set(id,'EPIC')); showTimePlayerIds.forEach(id=>cat.set(id,'SHOW_TIME')); const captainTeam=new Map(captains.map(c=>[c.playerId,Number(c.teamId)]));
