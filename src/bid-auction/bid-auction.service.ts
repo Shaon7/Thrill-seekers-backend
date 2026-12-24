@@ -80,7 +80,7 @@ export class BidAuctionService {
 
   async savePool(bigTimePlayerIds: string[], standardPlayerIds: string[]) {
     const playerIds = [...bigTimePlayerIds, ...standardPlayerIds];
-    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length !== 10 || !Array.isArray(standardPlayerIds) || standardPlayerIds.length !== 38 || new Set(bigTimePlayerIds).size !== bigTimePlayerIds.length || new Set(standardPlayerIds).size !== standardPlayerIds.length || bigTimePlayerIds.some(id => standardPlayerIds.includes(id))) throw new BadRequestException('Use separate unique lists: up to 10 Big Time and 38 Standard players; no player may be in both categories.');
+    if (!Array.isArray(bigTimePlayerIds) || bigTimePlayerIds.length > 10 || !Array.isArray(standardPlayerIds) || standardPlayerIds.length > 38 || new Set(bigTimePlayerIds).size !== bigTimePlayerIds.length || new Set(standardPlayerIds).size !== standardPlayerIds.length || bigTimePlayerIds.some(id => standardPlayerIds.includes(id))) throw new BadRequestException('Use separate unique lists: maximum 10 Big Time and 38 Standard players; no player may be in both categories.');
     if (!Array.isArray(playerIds) || new Set(playerIds).size !== playerIds.length || playerIds.some(id => !id || typeof id !== 'string')) {
       throw new BadRequestException('Provide a unique list of player IDs.');
     }
@@ -99,8 +99,7 @@ export class BidAuctionService {
       const additions = playerIds.filter(id => !present.has(id));
       if (additions.length) await repo.save(additions.map(playerId => repo.create({ playerId, category: bigTimePlayerIds.includes(playerId) ? 'BIG_TIME' : 'STANDARD', status: 'AVAILABLE', purchasePrice: null, teamId: null, auctionOrder: null })));
       for (const item of existing.filter(p => playerIds.includes(p.playerId) && p.status !== 'SOLD')) { item.category = bigTimePlayerIds.includes(item.playerId) ? 'BIG_TIME' : 'STANDARD'; await repo.save(item); }
-      if (playerIds.length !== 48) throw new BadRequestException('Auction pool must contain exactly 48 players (10 Big Time + 38 Standard).');
-      return { success: true, message: 'Auction player pool saved.', total: playerIds.length };
+      return { success: true, message: 'Auction player pool saved.', total: playerIds.length, bigTime: bigTimePlayerIds.length, standard: standardPlayerIds.length };
     });
   }
 
@@ -110,6 +109,8 @@ export class BidAuctionService {
       if (state.auctionEnded) throw new ConflictException('The auction has ended.');
       if (state.currentPlayerId) throw new ConflictException('Finish the current player auction first.');
       const repo = manager.getRepository(BidAuctionPlayer);
+      const configuredPool = await repo.find();
+      if (configuredPool.length !== 48 || configuredPool.filter(p => p.category === 'BIG_TIME').length !== 10 || configuredPool.filter(p => p.category === 'STANDARD').length !== 38) throw new BadRequestException('Complete the auction pool first: exactly 10 Big Time and 38 Standard players are required.');
       const available = await repo.find({ where: [{ status: 'AVAILABLE' }, { status: 'UNSOLD' }] });
       if (!available.length) throw new NotFoundException('No available or unsold players remain in the auction pool.');
       const picked = available[Math.floor(Math.random() * available.length)];
