@@ -19,8 +19,8 @@ export class BidAuctionController {
   }
 
   @Put('pool')
-  savePool(@Body() body: { playerIds: string[] }) {
-    return this.service.savePool(body.playerIds || []);
+  savePool(@Body() body: { bigTimePlayerIds: string[]; standardPlayerIds: string[] }) {
+    return this.service.savePool(body.bigTimePlayerIds || [], body.standardPlayerIds || []);
   }
 
   @Post('pick-random')
