@@ -1,0 +1,34 @@
+import { Body, Get, Param, ParseIntPipe, Put, Post, Controller, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { SuperAdminGuard } from '../auth/super-admin.guard.js';
+import { TournamentService } from './tournament.service.js';
+
+@Controller('tournament')
+export class TournamentController {
+  constructor(private readonly service: TournamentService) {}
+
+  @Get()
+  getPublicData() { return this.service.publicData(); }
+
+  @Post('fixtures/generate')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  generateFixtures() { return this.service.generateFixtures(); }
+
+  @Put('teams/:id')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  updateTeam(@Param('id', ParseIntPipe) id: number, @Body() body: { teamName?: string; logoPath?: string; roster?: string[] }) {
+    return this.service.updateTeam(id, body);
+  }
+
+  @Put('fixtures/:id')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null }) {
+    return this.service.updateFixture(id, body);
+  }
+
+  @Post('final')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  createFinal(@Body() body: { homeTeamId: number; awayTeamId: number }) {
+    return this.service.addFinal(Number(body.homeTeamId), Number(body.awayTeamId));
+  }
+}
