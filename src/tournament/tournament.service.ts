@@ -1,0 +1,145 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { TournamentTeam } from './tournament-team.entity.js';
+import { TournamentFixture } from './tournament-fixture.entity.js';
+
+const DEFAULT_TEAMS = [
+  { teamName: 'INFERNO VII', slug: 'inferno-vii', logoPath: '/team-logos/inferno-vii.png' },
+  { teamName: 'Deadly Sins', slug: 'deadly-sins', logoPath: '/team-logos/deadly-sins.png' },
+  { teamName: 'Undisputed ultras', slug: 'undisputed-ultras', logoPath: '/team-logos/undisputed-ultras.png' },
+  { teamName: 'Tarek Tia FC', slug: 'tarek-tia-fc', logoPath: '/team-logos/tarek-tia-fc.png' },
+  { teamName: "President's Parameters", slug: 'presidents-parameters', logoPath: '/team-logos/presidents-parameters.png' },
+];
+
+@Injectable()
+export class TournamentService {
+  constructor(
+    @InjectRepository(TournamentTeam) private readonly teams: Repository<TournamentTeam>,
+    @InjectRepository(TournamentFixture) private readonly fixtures: Repository<TournamentFixture>,
+  ) {}
+
+  async publicData() {
+    const teams = await this.ensureTeams();
+    const fixtures = await this.fixtures.find({ order: { fixtureNumber: 'ASC' } });
+    return { teams, fixtures, standings: this.calculateStandings(teams, fixtures), qualification: { places: 2, final: true } };
+  }
+
+  async ensureTeams() {
+    const existing = await this.teams.find({ order: { id: 'ASC' } });
+    if (existing.length === 5) return existing;
+    if (existing.length > 0) return existing;
+    return this.teams.save(DEFAULT_TEAMS.map(t => this.teams.create({ ...t, roster: [] })));
+  }
+
+  async generateFixtures() {
+    const teams = await this.ensureTeams();
+    if (teams.length !== 5) throw new BadRequestException('Tournament needs exactly five teams.');
+    const existing = await this.fixtures.count();
+    if (existing) throw new BadRequestException('Fixtures already exist. Use the existing schedule instead of generating duplicates.');
+    const rows: Partial<TournamentFixture>[] = [];
+    let fixtureNumber = 1;
+    // Every pair meets once in each half: 10 fixtures per round, 20 total.
+    for (let round = 1; round <= 2; round++) {
+      for (let i = 0; i < teams.length; i++) {
+        for (let j = i + 1; j < teams.length; j++) {
+          const swap = round === 2;
+          rows.push({
+            fixtureNumber: fixtureNumber++,
+            round,
+            isFinal: false,
+            homeTeamId: swap ? teams[j].id : teams[i].id,
+            awayTeamId: swap ? teams[i].id : teams[j].id,
+            games: Array.from({ length: 7 }, () => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
+            manOfTheMatch: null,
+            status: 'SCHEDULED',
+          });
+        }
+      }
+    }
+    await this.fixtures.save(rows.map(r => this.fixtures.create(r)));
+    return this.publicData();
+  }
+
+  async updateTeam(id: number, body: { teamName?: string; logoPath?: string; roster?: string[] }) {
+    const team = await this.teams.findOne({ where: { id } });
+    if (!team) throw new NotFoundException('Tournament team not found.');
+    if (body.teamName !== undefined) {
+      const name = String(body.teamName).trim();
+      if (!name || name.length > 80) throw new BadRequestException('Team name must be 1–80 characters.');
+      team.teamName = name;
+    }
+    if (body.logoPath !== undefined) team.logoPath = String(body.logoPath).trim();
+    if (body.roster !== undefined) {
+      if (!Array.isArray(body.roster) || body.roster.length > 10 || body.roster.some(x => typeof x !== 'string' || !x.trim())) {
+        throw new BadRequestException('Roster must contain up to 10 non-empty player names/IDs.');
+      }
+      const roster = body.roster.map(x => x.trim());
+      if (new Set(roster).size !== roster.length) throw new BadRequestException('Roster players must be unique within a team.');
+      team.roster = roster;
+    }
+    return this.teams.save(team);
+  }
+
+  async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null }) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('A team fixture must contain exactly seven individual results.');
+    const games = body.games.map((g, index) => {
+      if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string' || !['HOME_WIN', 'AWAY_WIN', 'DRAW', 'PENDING'].includes(g.result)) {
+        throw new BadRequestException(`Invalid individual match at position ${index + 1}.`);
+      }
+      const homeScore = g.homeScore === null || g.homeScore === undefined || g.homeScore === '' ? null : Number(g.homeScore);
+      const awayScore = g.awayScore === null || g.awayScore === undefined || g.awayScore === '' ? null : Number(g.awayScore);
+      if ((homeScore !== null && (!Number.isInteger(homeScore) || homeScore < 0)) || (awayScore !== null && (!Number.isInteger(awayScore) || awayScore < 0))) throw new BadRequestException('Individual scores must be non-negative whole numbers.');
+      return { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: g.result, homeScore, awayScore };
+    });
+    if (games.some(g => g.result === 'PENDING')) throw new BadRequestException('Enter all seven individual results before submitting the team fixture.');
+    const homeWins = games.filter(g => g.result === 'HOME_WIN').length;
+    const awayWins = games.filter(g => g.result === 'AWAY_WIN').length;
+    const draw = games.filter(g => g.result === 'DRAW').length;
+    if (homeWins + awayWins + draw !== 7) throw new BadRequestException('Seven complete individual results are required.');
+    const players = games.flatMap(g => [g.homePlayer, g.awayPlayer]).filter(Boolean);
+    const motm = String(body.manOfTheMatch || '').trim();
+    if (motm && !players.includes(motm)) throw new BadRequestException('Man of the Match must be selected from the 14 players in this fixture.');
+    fixture.games = games;
+    fixture.manOfTheMatch = motm || null;
+    fixture.status = 'COMPLETED';
+    await this.fixtures.save(fixture);
+    return this.publicData();
+  }
+
+  async addFinal(homeTeamId: number, awayTeamId: number) {
+    if (homeTeamId === awayTeamId) throw new BadRequestException('Finalists must be two different teams.');
+    const teams = await this.ensureTeams();
+    if (!teams.some(t => t.id === homeTeamId) || !teams.some(t => t.id === awayTeamId)) throw new BadRequestException('Both finalists must be tournament teams.');
+    const leagueFixtures = await this.fixtures.find({ where: { isFinal: false } });
+    if (leagueFixtures.length !== 20 || leagueFixtures.some(f => f.status !== 'COMPLETED')) throw new BadRequestException('Complete all 20 league fixtures before creating the Final.');
+    const standings = this.calculateStandings(teams, leagueFixtures);
+    const qualified = standings.slice(0, 2).map(row => row.team.id);
+    if (!qualified.includes(homeTeamId) || !qualified.includes(awayTeamId)) throw new BadRequestException('Only the top two teams in the completed league table qualify for the Final.');
+    const existing = await this.fixtures.findOne({ where: { isFinal: true } });
+    if (existing) throw new BadRequestException('Final fixture already exists.');
+    await this.fixtures.save(this.fixtures.create({
+      fixtureNumber: 21, round: 3, isFinal: true, homeTeamId, awayTeamId,
+      games: Array.from({ length: 7 }, () => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
+      manOfTheMatch: null, status: 'SCHEDULED',
+    }));
+    return this.publicData();
+  }
+
+  calculateStandings(teams: TournamentTeam[], fixtures: TournamentFixture[]) {
+    const table = teams.map(team => ({ team, played: 0, wins: 0, draws: 0, losses: 0, points: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0 }));
+    const byId = new Map(table.map(row => [row.team.id, row]));
+    fixtures.filter(f => !f.isFinal && f.status === 'COMPLETED').forEach(f => {
+      const home = byId.get(f.homeTeamId); const away = byId.get(f.awayTeamId); if (!home || !away) return;
+      const hw = f.games.filter(g => g.result === 'HOME_WIN').length; const aw = f.games.filter(g => g.result === 'AWAY_WIN').length;
+      home.played++; away.played++; home.goalsFor += hw; home.goalsAgainst += aw; away.goalsFor += aw; away.goalsAgainst += hw;
+      if (hw > aw) { home.wins++; away.losses++; home.points += 3; }
+      else if (aw > hw) { away.wins++; home.losses++; away.points += 3; }
+      else { home.draws++; away.draws++; home.points++; away.points++; }
+    });
+    table.forEach(row => row.goalDifference = row.goalsFor - row.goalsAgainst);
+    return table.sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor || a.goalsAgainst - b.goalsAgainst || a.team.teamName.localeCompare(b.team.teamName));
+  }
+}

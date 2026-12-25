@@ -16,6 +16,7 @@ import { EloModule } from './elo/elo.module.js';
 import { LeagueRegistrationModule } from './league-registration/league-registration.module.js';
 import { TournamentDrawModule } from './tournament-draw/tournament-draw.module.js';
 import { BidAuctionModule } from './bid-auction/bid-auction.module.js';
+import { TournamentModule } from './tournament/tournament.module.js';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { BidAuctionModule } from './bid-auction/bid-auction.module.js';
     LeagueRegistrationModule,
     TournamentDrawModule,
     BidAuctionModule,
+    TournamentModule,
   ],
   controllers: [AppController],
   providers: [AppService],
