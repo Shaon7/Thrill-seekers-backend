@@ -122,7 +122,7 @@ export class TournamentService {
     if (existing) throw new BadRequestException('Final fixture already exists.');
     await this.fixtures.save(this.fixtures.create({
       fixtureNumber: 21, round: 3, isFinal: true, homeTeamId, awayTeamId,
-      games: Array.from({ length: 7 }, () => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
+      games: Array.from({ length: 7 }, (): TournamentGame => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
       manOfTheMatch: null, status: 'SCHEDULED',
     }));
     return this.publicData();
