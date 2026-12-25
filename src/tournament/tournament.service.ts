@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TournamentTeam } from './tournament-team.entity.js';
-import { TournamentFixture } from './tournament-fixture.entity.js';
+import { TournamentFixture, TournamentGame } from './tournament-fixture.entity.js';
 
 const DEFAULT_TEAMS = [
   { teamName: 'INFERNO VII', slug: 'inferno-vii', logoPath: '/team-logos/inferno-vii.png' },
@@ -50,7 +50,7 @@ export class TournamentService {
             isFinal: false,
             homeTeamId: swap ? teams[j].id : teams[i].id,
             awayTeamId: swap ? teams[i].id : teams[j].id,
-            games: Array.from({ length: 7 }, () => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
+            games: Array.from({ length: 7 }, (): TournamentGame => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })),
             manOfTheMatch: null,
             status: 'SCHEDULED',
           });
