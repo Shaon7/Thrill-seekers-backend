@@ -113,6 +113,11 @@ export class TournamentService {
     if (homeTeamId === awayTeamId) throw new BadRequestException('Finalists must be two different teams.');
     const teams = await this.ensureTeams();
     if (!teams.some(t => t.id === homeTeamId) || !teams.some(t => t.id === awayTeamId)) throw new BadRequestException('Both finalists must be tournament teams.');
+    const leagueFixtures = await this.fixtures.find({ where: { isFinal: false } });
+    if (leagueFixtures.length !== 20 || leagueFixtures.some(f => f.status !== 'COMPLETED')) throw new BadRequestException('Complete all 20 league fixtures before creating the Final.');
+    const standings = this.calculateStandings(teams, leagueFixtures);
+    const qualified = standings.slice(0, 2).map(row => row.team.id);
+    if (!qualified.includes(homeTeamId) || !qualified.includes(awayTeamId)) throw new BadRequestException('Only the top two teams in the completed league table qualify for the Final.');
     const existing = await this.fixtures.findOne({ where: { isFinal: true } });
     if (existing) throw new BadRequestException('Final fixture already exists.');
     await this.fixtures.save(this.fixtures.create({
