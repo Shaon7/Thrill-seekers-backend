@@ -1,6 +1,9 @@
 import { Column, Entity, ManyToOne, JoinColumn, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { TournamentTeam } from './tournament-team.entity.js';
 
+export type TournamentGameResult = 'HOME_WIN' | 'AWAY_WIN' | 'DRAW' | 'PENDING';
+export interface TournamentGame { homePlayer: string; awayPlayer: string; result: TournamentGameResult; homeScore?: number | null; awayScore?: number | null; }
+
 @Entity('tournament_fixture')
 export class TournamentFixture {
   @PrimaryGeneratedColumn()
@@ -30,7 +33,7 @@ export class TournamentFixture {
   awayTeamId: number;
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
-  games: { homePlayer: string; awayPlayer: string; result: 'HOME_WIN' | 'AWAY_WIN' | 'DRAW' | 'PENDING'; homeScore?: number | null; awayScore?: number | null }[];
+  games: TournamentGame[];
 
   @Column({ type: 'varchar', length: 120, nullable: true })
   manOfTheMatch: string | null;
