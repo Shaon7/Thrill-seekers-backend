@@ -32,6 +32,18 @@ export class TournamentService {
     return this.teams.save(DEFAULT_TEAMS.map(t => this.teams.create({ ...t, roster: [] })));
   }
 
+  async createFixture(body: { homeTeamId: number; awayTeamId: number; round?: number; fixtureDate?: string | null }) {
+    const teams = await this.ensureTeams();
+    const homeTeamId = Number(body.homeTeamId); const awayTeamId = Number(body.awayTeamId);
+    if (!homeTeamId || !awayTeamId || homeTeamId === awayTeamId) throw new BadRequestException('Select two different teams for home and away.');
+    if (!teams.some(t => t.id === homeTeamId) || !teams.some(t => t.id === awayTeamId)) throw new BadRequestException('Choose teams from the tournament list.');
+    const round = Number(body.round || 1);
+    if (!Number.isInteger(round) || round < 1 || round > 2) throw new BadRequestException('Round must be 1 or 2.');
+    const fixtureNumber = (await this.fixtures.createQueryBuilder('f').select('MAX(f.fixtureNumber)', 'max').getRawOne()).max;
+    await this.fixtures.save(this.fixtures.create({ fixtureNumber: Number(fixtureNumber || 0) + 1, round, fixtureDate: body.fixtureDate || null, isFinal: false, homeTeamId, awayTeamId, games: Array.from({ length: 7 }, (): TournamentGame => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })), manOfTheMatch: null, status: 'SCHEDULED' }));
+    return this.publicData();
+  }
+
   async generateFixtures() {
     const teams = await this.ensureTeams();
     if (teams.length !== 5) throw new BadRequestException('Tournament needs exactly five teams.');

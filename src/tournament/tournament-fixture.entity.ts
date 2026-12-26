@@ -15,6 +15,9 @@ export class TournamentFixture {
   @Column({ type: 'int' })
   round: number;
 
+  @Column({ type: 'date', nullable: true })
+  fixtureDate: string | null;
+
   @Column({ default: false })
   isFinal: boolean;
 
