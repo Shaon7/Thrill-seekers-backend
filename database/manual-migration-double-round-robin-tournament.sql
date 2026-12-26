@@ -25,3 +25,6 @@ CREATE TABLE IF NOT EXISTS tournament_fixture (
 
 CREATE INDEX IF NOT EXISTS idx_tournament_fixture_status ON tournament_fixture(status);
 CREATE INDEX IF NOT EXISTS idx_tournament_fixture_round ON tournament_fixture(round);
+
+-- Manual fixture dates are optional and are set by the tournament admin.
+ALTER TABLE tournament_fixture ADD COLUMN IF NOT EXISTS "fixtureDate" DATE;
