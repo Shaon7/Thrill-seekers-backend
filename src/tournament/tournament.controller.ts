@@ -10,6 +10,10 @@ export class TournamentController {
   @Get()
   getPublicData() { return this.service.publicData(); }
 
+  @Post('fixtures')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  createFixture(@Body() body: { homeTeamId: number; awayTeamId: number; round?: number; fixtureDate?: string | null }) { return this.service.createFixture(body); }
+
   @Post('fixtures/generate')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   generateFixtures() { return this.service.generateFixtures(); }
