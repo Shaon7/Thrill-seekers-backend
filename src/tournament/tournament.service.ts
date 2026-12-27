@@ -141,10 +141,10 @@ export class TournamentService {
     if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('Start this fixture before creating matchmaking.');
     if (fixture.homeSquad.length !== 7 || fixture.awaySquad.length !== 7) throw new BadRequestException('Both teams must submit seven players before matchmaking.');
     if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('Create exactly seven player matchups.');
+    const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
+    const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
     const games = body.games.map((g, index) => {
       if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string') throw new BadRequestException('Choose both players in matchup ' + (index + 1) + '.');
-      const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
-      const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
       if (!homeTeam?.roster?.includes(g.homePlayer) || !awayTeam?.roster?.includes(g.awayPlayer)) throw new BadRequestException('Matchup players must be selected from the official tournament rosters.');
       return { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: 'PENDING' as const, homeScore: null, awayScore: null };
     });
