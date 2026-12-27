@@ -168,7 +168,8 @@ export class TournamentService {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
     if (!fixture.matchmakingPublished) throw new BadRequestException('Kickoff must publish the matchmaking before results can be submitted.');
-    if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('A team fixture must contain exactly seven individual results.');
+    if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('Send the seven fixture rows; only completed rows need scores.');
+
     const games = body.games.map((g, index) => {
       if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string' || !['HOME_WIN', 'AWAY_WIN', 'DRAW', 'PENDING'].includes(g.result)) {
         throw new BadRequestException(`Invalid individual match at position ${index + 1}.`);
@@ -176,25 +177,31 @@ export class TournamentService {
       const homeScore = g.homeScore === null || g.homeScore === undefined || g.homeScore === '' ? null : Number(g.homeScore);
       const awayScore = g.awayScore === null || g.awayScore === undefined || g.awayScore === '' ? null : Number(g.awayScore);
       if ((homeScore !== null && (!Number.isInteger(homeScore) || homeScore < 0)) || (awayScore !== null && (!Number.isInteger(awayScore) || awayScore < 0))) throw new BadRequestException('Individual scores must be non-negative whole numbers.');
+      if (g.result === 'PENDING') {
+        if (homeScore !== null || awayScore !== null) throw new BadRequestException('Enter both scores to save an individual result.');
+        return fixture.games[index] || { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: 'PENDING' as const, homeScore: null, awayScore: null };
+      }
+      if (!g.homePlayer.trim() || !g.awayPlayer.trim() || homeScore === null || awayScore === null) throw new BadRequestException('Completed game rows need both players and both scores.');
+      const expected = homeScore > awayScore ? 'HOME_WIN' : homeScore < awayScore ? 'AWAY_WIN' : 'DRAW';
+      if (g.result !== expected) throw new BadRequestException('Result must match the entered scores in game ' + (index + 1) + '.');
       return { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: g.result, homeScore, awayScore };
     });
-    if (games.some(g => g.result === 'PENDING')) throw new BadRequestException('Enter all seven individual results before submitting the team fixture.');
-    const homeWins = games.filter(g => g.result === 'HOME_WIN').length;
-    const awayWins = games.filter(g => g.result === 'AWAY_WIN').length;
-    const draw = games.filter(g => g.result === 'DRAW').length;
-    if (homeWins + awayWins + draw !== 7) throw new BadRequestException('Seven complete individual results are required.');
+
     const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
     const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
-    if (games.some(g => !homeTeam?.roster?.includes(g.homePlayer) || !awayTeam?.roster?.includes(g.awayPlayer))) throw new BadRequestException('Result players must be selected from the official tournament rosters.');
-    if (new Set(games.map(g => g.homePlayer.toLowerCase())).size !== 7 || new Set(games.map(g => g.awayPlayer.toLowerCase())).size !== 7) throw new BadRequestException('Each squad player must appear exactly once in the seven result rows.');
-    const players = games.flatMap(g => [g.homePlayer, g.awayPlayer]).filter(Boolean);
-    const motm = String(body.manOfTheMatch || '').trim();
-    if (motm && !players.includes(motm)) throw new BadRequestException('Man of the Match must be selected from the 14 players in this fixture.');
+    if (games.some(g => g.result !== 'PENDING' && (!homeTeam?.roster?.includes(g.homePlayer) || !awayTeam?.roster?.includes(g.awayPlayer)))) {
+      throw new BadRequestException('Result players must be selected from the official tournament rosters.');
+    }
+    const players = games.flatMap(g => g.result !== 'PENDING' ? [g.homePlayer, g.awayPlayer] : []).filter(Boolean);
+    const motm = String(body.manOfTheMatch || fixture.manOfTheMatch || '').trim();
+    if (motm && !players.includes(motm)) throw new BadRequestException('Man of the Match must be selected from players in saved result rows.');
+
     fixture.games = games;
     fixture.manOfTheMatch = motm || null;
     if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
-    fixture.matchOpen = false;
-    fixture.status = 'COMPLETED';
+    const allSevenSaved = games.every(g => g.result !== 'PENDING');
+    fixture.status = allSevenSaved ? 'COMPLETED' : 'SCHEDULED';
+    fixture.matchOpen = !allSevenSaved;
     await this.fixtures.save(fixture);
     return this.publicData();
   }
