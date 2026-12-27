@@ -93,7 +93,33 @@ export class TournamentService {
     return this.teams.save(team);
   }
 
-  async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null }) {
+  async startMatch(id: number) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (fixture.status === 'COMPLETED') throw new BadRequestException('Completed fixtures cannot be reopened for squad submission.');
+    fixture.matchOpen = true;
+    await this.fixtures.save(fixture);
+    return this.publicData();
+  }
+
+  async submitSquad(id: number, body: { teamId: number; players: string[] }) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('This match is not open for squad submission.');
+    if (!Array.isArray(body.players) || body.players.length < 1 || body.players.length > 10 || body.players.some(p => typeof p !== 'string' || !p.trim())) {
+      throw new BadRequestException('Submit between 1 and 10 player names.');
+    }
+    const players = body.players.map(p => p.trim());
+    if (new Set(players.map(p => p.toLowerCase())).size !== players.length) throw new BadRequestException('Squad names must be unique.');
+    const teamId = Number(body.teamId);
+    if (teamId === fixture.homeTeamId) fixture.homeSquad = players;
+    else if (teamId === fixture.awayTeamId) fixture.awaySquad = players;
+    else throw new BadRequestException('Select one of the two teams in this fixture.');
+    await this.fixtures.save(fixture);
+    return this.publicData();
+  }
+
+  async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
     if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('A team fixture must contain exactly seven individual results.');
@@ -116,6 +142,9 @@ export class TournamentService {
     if (motm && !players.includes(motm)) throw new BadRequestException('Man of the Match must be selected from the 14 players in this fixture.');
     fixture.games = games;
     fixture.manOfTheMatch = motm || null;
+    if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
+    if (body.fixtureTime !== undefined) fixture.fixtureTime = body.fixtureTime || null;
+    fixture.matchOpen = false;
     fixture.status = 'COMPLETED';
     await this.fixtures.save(fixture);
     return this.publicData();
