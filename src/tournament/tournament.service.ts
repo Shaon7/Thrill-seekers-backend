@@ -139,7 +139,6 @@ export class TournamentService {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
     if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('Start this fixture before creating matchmaking.');
-    if (fixture.homeSquad.length !== 7 || fixture.awaySquad.length !== 7) throw new BadRequestException('Both teams must submit seven players before matchmaking.');
     if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('Create exactly seven player matchups.');
     const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
     const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
