@@ -143,7 +143,9 @@ export class TournamentService {
     if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('Create exactly seven player matchups.');
     const games = body.games.map((g, index) => {
       if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string') throw new BadRequestException('Choose both players in matchup ' + (index + 1) + '.');
-      if (!fixture.homeSquad.includes(g.homePlayer) || !fixture.awaySquad.includes(g.awayPlayer)) throw new BadRequestException('Matchup players must belong to their submitted squads.');
+      const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
+      const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
+      if (!homeTeam?.roster?.includes(g.homePlayer) || !awayTeam?.roster?.includes(g.awayPlayer)) throw new BadRequestException('Matchup players must be selected from the official tournament rosters.');
       return { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: 'PENDING' as const, homeScore: null, awayScore: null };
     });
     if (new Set(games.map(g => g.homePlayer.toLowerCase())).size !== 7 || new Set(games.map(g => g.awayPlayer.toLowerCase())).size !== 7) throw new BadRequestException('Each submitted player must be used exactly once in the seven matchups.');
