@@ -184,7 +184,9 @@ export class TournamentService {
     const awayWins = games.filter(g => g.result === 'AWAY_WIN').length;
     const draw = games.filter(g => g.result === 'DRAW').length;
     if (homeWins + awayWins + draw !== 7) throw new BadRequestException('Seven complete individual results are required.');
-    if (games.some(g => !fixture.homeSquad.includes(g.homePlayer) || !fixture.awaySquad.includes(g.awayPlayer))) throw new BadRequestException('Result players must be selected from the submitted squads.');
+    const homeTeam = await this.teams.findOne({ where: { id: fixture.homeTeamId } });
+    const awayTeam = await this.teams.findOne({ where: { id: fixture.awayTeamId } });
+    if (games.some(g => !homeTeam?.roster?.includes(g.homePlayer) || !awayTeam?.roster?.includes(g.awayPlayer))) throw new BadRequestException('Result players must be selected from the official tournament rosters.');
     if (new Set(games.map(g => g.homePlayer.toLowerCase())).size !== 7 || new Set(games.map(g => g.awayPlayer.toLowerCase())).size !== 7) throw new BadRequestException('Each squad player must appear exactly once in the seven result rows.');
     const players = games.flatMap(g => [g.homePlayer, g.awayPlayer]).filter(Boolean);
     const motm = String(body.manOfTheMatch || '').trim();
