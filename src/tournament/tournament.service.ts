@@ -119,6 +119,19 @@ export class TournamentService {
     return this.publicData();
   }
 
+  async updateSchedule(id: number, body: { fixtureDate?: string | null; fixtureTime?: string | null }) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
+    if (body.fixtureTime !== undefined) {
+      const time = String(body.fixtureTime || '').trim();
+      if (time && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)) throw new BadRequestException('Kickoff time must be HH:MM.');
+      fixture.fixtureTime = time || null;
+    }
+    await this.fixtures.save(fixture);
+    return this.publicData();
+  }
+
   async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
