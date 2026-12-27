@@ -127,6 +127,14 @@ export class TournamentService {
     return this.publicData();
   }
 
+  async updateSchedule(id: number, body: { fixtureDate?: string | null }) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
+    await this.fixtures.save(fixture);
+    return this.adminData();
+  }
+
   async saveMatchmaking(id: number, body: { games: TournamentGame[] }) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
