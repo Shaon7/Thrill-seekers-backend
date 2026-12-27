@@ -22,7 +22,7 @@ export class TournamentService {
   async publicData() {
     const teams = await this.ensureTeams();
     const fixtures = await this.fixtures.find({ order: { fixtureNumber: 'ASC' } });
-    const safeFixtures = fixtures.map(f => ({ ...f, homeSquad: f.matchmakingPublished ? f.homeSquad : [], awaySquad: f.matchmakingPublished ? f.awaySquad : [], games: f.matchmakingPublished || f.status === 'COMPLETED' ? f.games : f.games.map(g => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })) }));
+    const safeFixtures = fixtures.map(f => ({ ...f, homeSquadSubmitted: f.homeSquad.length === 7, awaySquadSubmitted: f.awaySquad.length === 7, homeSquad: f.matchmakingPublished ? f.homeSquad : [], awaySquad: f.matchmakingPublished ? f.awaySquad : [], games: f.matchmakingPublished || f.status === 'COMPLETED' ? f.games : f.games.map(g => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })) }));
     return { teams, fixtures: safeFixtures, standings: this.calculateStandings(teams, fixtures), qualification: { places: 2, final: true } };
   }
 
