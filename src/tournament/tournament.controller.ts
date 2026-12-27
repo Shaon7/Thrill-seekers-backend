@@ -36,6 +36,12 @@ export class TournamentController {
     return this.service.submitSquad(id, body);
   }
 
+  @Put('fixtures/:id/schedule')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  updateSchedule(@Param('id', ParseIntPipe) id: number, @Body() body: { fixtureDate?: string | null; fixtureTime?: string | null }) {
+    return this.service.updateSchedule(id, body);
+  }
+
   @Put('fixtures/:id')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
