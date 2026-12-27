@@ -47,8 +47,11 @@ export class TournamentFixture {
   @Column({ type: 'boolean', default: false })
   matchOpen: boolean;
 
-  @Column({ type: 'varchar', length: 5, nullable: true })
-  fixtureTime: string | null;
+  @Column({ type: 'boolean', default: false })
+  matchmakingSaved: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  matchmakingPublished: boolean;
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   homeSquad: string[];
