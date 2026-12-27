@@ -22,6 +22,13 @@ export class TournamentService {
   async publicData() {
     const teams = await this.ensureTeams();
     const fixtures = await this.fixtures.find({ order: { fixtureNumber: 'ASC' } });
+    const safeFixtures = fixtures.map(f => ({ ...f, homeSquad: f.matchmakingPublished ? f.homeSquad : [], awaySquad: f.matchmakingPublished ? f.awaySquad : [], games: f.matchmakingPublished || f.status === 'COMPLETED' ? f.games : f.games.map(g => ({ homePlayer: '', awayPlayer: '', result: 'PENDING', homeScore: null, awayScore: null })) }));
+    return { teams, fixtures: safeFixtures, standings: this.calculateStandings(teams, fixtures), qualification: { places: 2, final: true } };
+  }
+
+  async adminData() {
+    const teams = await this.ensureTeams();
+    const fixtures = await this.fixtures.find({ order: { fixtureNumber: 'ASC' } });
     return { teams, fixtures, standings: this.calculateStandings(teams, fixtures), qualification: { places: 2, final: true } };
   }
 
@@ -106,12 +113,13 @@ export class TournamentService {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
     if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('This match is not open for squad submission.');
-    if (!Array.isArray(body.players) || body.players.length < 1 || body.players.length > 10 || body.players.some(p => typeof p !== 'string' || !p.trim())) {
-      throw new BadRequestException('Submit between 1 and 10 player names.');
+    if (!Array.isArray(body.players) || body.players.length !== 7 || body.players.some(p => typeof p !== 'string' || !p.trim())) {
+      throw new BadRequestException('Submit exactly seven player names.');
     }
     const players = body.players.map(p => p.trim());
     if (new Set(players.map(p => p.toLowerCase())).size !== players.length) throw new BadRequestException('Squad names must be unique.');
     const teamId = Number(body.teamId);
+    if (fixture.matchmakingSaved || fixture.matchmakingPublished) throw new BadRequestException('Squad submissions are closed after matchmaking is saved.');
     if (teamId === fixture.homeTeamId) fixture.homeSquad = players;
     else if (teamId === fixture.awayTeamId) fixture.awaySquad = players;
     else throw new BadRequestException('Select one of the two teams in this fixture.');
@@ -119,22 +127,38 @@ export class TournamentService {
     return this.publicData();
   }
 
-  async updateSchedule(id: number, body: { fixtureDate?: string | null; fixtureTime?: string | null }) {
+  async saveMatchmaking(id: number, body: { games: TournamentGame[] }) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
-    if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
-    if (body.fixtureTime !== undefined) {
-      const time = String(body.fixtureTime || '').trim();
-      if (time && !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)) throw new BadRequestException('Kickoff time must be HH:MM.');
-      fixture.fixtureTime = time || null;
-    }
+    if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('Start this fixture before creating matchmaking.');
+    if (fixture.homeSquad.length !== 7 || fixture.awaySquad.length !== 7) throw new BadRequestException('Both teams must submit seven players before matchmaking.');
+    if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('Create exactly seven player matchups.');
+    const games = body.games.map((g, index) => {
+      if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string') throw new BadRequestException('Choose both players in matchup ' + (index + 1) + '.');
+      if (!fixture.homeSquad.includes(g.homePlayer) || !fixture.awaySquad.includes(g.awayPlayer)) throw new BadRequestException('Matchup players must belong to their submitted squads.');
+      return { homePlayer: g.homePlayer.trim(), awayPlayer: g.awayPlayer.trim(), result: 'PENDING' as const, homeScore: null, awayScore: null };
+    });
+    if (new Set(games.map(g => g.homePlayer.toLowerCase())).size !== 7 || new Set(games.map(g => g.awayPlayer.toLowerCase())).size !== 7) throw new BadRequestException('Each submitted player must be used exactly once in the seven matchups.');
+    fixture.games = games;
+    fixture.matchmakingSaved = true;
+    fixture.matchmakingPublished = false;
     await this.fixtures.save(fixture);
-    return this.publicData();
+    return this.adminData();
   }
 
-  async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
+  async kickoff(id: number) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (!fixture.matchmakingSaved || fixture.games.length !== 7) throw new BadRequestException('Save all seven matchups before kickoff.');
+    fixture.matchmakingPublished = true;
+    await this.fixtures.save(fixture);
+    return this.adminData();
+  }
+
+  async updateFixture(id: number, body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null }) {
+    const fixture = await this.fixtures.findOne({ where: { id } });
+    if (!fixture) throw new NotFoundException('Tournament fixture not found.');
+    if (!fixture.matchmakingPublished) throw new BadRequestException('Kickoff must publish the matchmaking before results can be submitted.');
     if (!Array.isArray(body.games) || body.games.length !== 7) throw new BadRequestException('A team fixture must contain exactly seven individual results.');
     const games = body.games.map((g, index) => {
       if (!g || typeof g.homePlayer !== 'string' || typeof g.awayPlayer !== 'string' || !['HOME_WIN', 'AWAY_WIN', 'DRAW', 'PENDING'].includes(g.result)) {
@@ -156,7 +180,6 @@ export class TournamentService {
     fixture.games = games;
     fixture.manOfTheMatch = motm || null;
     if (body.fixtureDate !== undefined) fixture.fixtureDate = body.fixtureDate || null;
-    if (body.fixtureTime !== undefined) fixture.fixtureTime = body.fixtureTime || null;
     fixture.matchOpen = false;
     fixture.status = 'COMPLETED';
     await this.fixtures.save(fixture);
