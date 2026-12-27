@@ -24,9 +24,21 @@ export class TournamentController {
     return this.service.updateTeam(id, body);
   }
 
+  @Post('fixtures/:id/start')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  startMatch(@Param('id', ParseIntPipe) id: number) {
+    return this.service.startMatch(id);
+  }
+
+  @Post('fixtures/:id/squad')
+  @UseGuards(JwtAuthGuard)
+  submitSquad(@Param('id', ParseIntPipe) id: number, @Body() body: { teamId: number; players: string[] }) {
+    return this.service.submitSquad(id, body);
+  }
+
   @Put('fixtures/:id')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
-  updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null }) {
+  updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
     return this.service.updateFixture(id, body);
   }
 
