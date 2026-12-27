@@ -10,6 +10,10 @@ export class TournamentController {
   @Get()
   getPublicData() { return this.service.publicData(); }
 
+  @Get('admin-data')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  getAdminData() { return this.service.adminData(); }
+
   @Post('fixtures')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   createFixture(@Body() body: { homeTeamId: number; awayTeamId: number; round?: number; fixtureDate?: string | null }) { return this.service.createFixture(body); }
@@ -36,15 +40,21 @@ export class TournamentController {
     return this.service.submitSquad(id, body);
   }
 
-  @Put('fixtures/:id/schedule')
+  @Put('fixtures/:id/matchmaking')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
-  updateSchedule(@Param('id', ParseIntPipe) id: number, @Body() body: { fixtureDate?: string | null; fixtureTime?: string | null }) {
-    return this.service.updateSchedule(id, body);
+  saveMatchmaking(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[] }) {
+    return this.service.saveMatchmaking(id, body);
+  }
+
+  @Post('fixtures/:id/kickoff')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  kickoff(@Param('id', ParseIntPipe) id: number) {
+    return this.service.kickoff(id);
   }
 
   @Put('fixtures/:id')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
-  updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null; fixtureTime?: string | null }) {
+  updateFixture(@Param('id', ParseIntPipe) id: number, @Body() body: { games: any[]; manOfTheMatch?: string | null; fixtureDate?: string | null }) {
     return this.service.updateFixture(id, body);
   }
 
