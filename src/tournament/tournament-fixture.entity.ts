@@ -44,6 +44,18 @@ export class TournamentFixture {
   @Column({ type: 'varchar', length: 20, default: 'SCHEDULED' })
   status: 'SCHEDULED' | 'COMPLETED';
 
+  @Column({ type: 'boolean', default: false })
+  matchOpen: boolean;
+
+  @Column({ type: 'varchar', length: 5, nullable: true })
+  fixtureTime: string | null;
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  homeSquad: string[];
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  awaySquad: string[];
+
   @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }
