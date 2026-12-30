@@ -59,6 +59,12 @@ export class TournamentFixture {
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   awaySquad: string[];
 
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  homeSquadDetails: { player: string; category: string; deadline: string }[];
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  awaySquadDetails: { player: string; category: string; deadline: string }[];
+
   @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
 }
