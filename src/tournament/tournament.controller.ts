@@ -36,7 +36,7 @@ export class TournamentController {
 
   @Post('fixtures/:id/squad')
   @UseGuards(JwtAuthGuard)
-  submitSquad(@Param('id', ParseIntPipe) id: number, @Body() body: { teamId: number; players: string[] }) {
+  submitSquad(@Param('id', ParseIntPipe) id: number, @Body() body: { teamId: number; players: { player: string; category: string; deadline: string }[] }) {
     return this.service.submitSquad(id, body);
   }
 
