@@ -109,20 +109,26 @@ export class TournamentService {
     return this.publicData();
   }
 
-  async submitSquad(id: number, body: { teamId: number; players: string[] }) {
+  async submitSquad(id: number, body: { teamId: number; players: { player: string; category: string; deadline: string }[] }) {
     const fixture = await this.fixtures.findOne({ where: { id } });
     if (!fixture) throw new NotFoundException('Tournament fixture not found.');
     if (!fixture.matchOpen || fixture.status === 'COMPLETED') throw new BadRequestException('This match is not open for squad submission.');
-    if (!Array.isArray(body.players) || body.players.length !== 7 || body.players.some(p => typeof p !== 'string' || !p.trim())) {
-      throw new BadRequestException('Submit exactly seven player names.');
-    }
-    const players = body.players.map(p => p.trim());
-    if (new Set(players.map(p => p.toLowerCase())).size !== players.length) throw new BadRequestException('Squad names must be unique.');
+    if (!Array.isArray(body.players) || body.players.length !== 7) throw new BadRequestException('Submit exactly seven squad slots.');
+    const allowedCategories = ['Big Time', 'Epic', 'Showtime', 'Captain'];
+    const players = body.players.map((entry, index) => {
+      if (!entry || typeof entry.player !== 'string' || !entry.player.trim() || !allowedCategories.includes(entry.category) || entry.deadline !== (index < 3 ? '11:00 PM' : '1:10 AM')) {
+        throw new BadRequestException('Each slot needs a roster player, category, and correct deadline group.');
+      }
+      return { player: entry.player.trim(), category: entry.category, deadline: entry.deadline };
+    });
+    if (new Set(players.map(p => p.player.toLowerCase())).size !== 7) throw new BadRequestException('Squad names must be unique.');
     const teamId = Number(body.teamId);
     if (fixture.matchmakingSaved || fixture.matchmakingPublished) throw new BadRequestException('Squad submissions are closed after matchmaking is saved.');
-    if (teamId === fixture.homeTeamId) fixture.homeSquad = players;
-    else if (teamId === fixture.awayTeamId) fixture.awaySquad = players;
-    else throw new BadRequestException('Select one of the two teams in this fixture.');
+    const team = await this.teams.findOne({ where: { id: teamId } });
+    if (!team || ![fixture.homeTeamId, fixture.awayTeamId].includes(teamId)) throw new BadRequestException('Select one of the two teams in this fixture.');
+    if (players.some(p => !team.roster?.includes(p.player))) throw new BadRequestException('Select players only from your team official roster.');
+    if (teamId === fixture.homeTeamId) { fixture.homeSquad = players.map(p => p.player); fixture.homeSquadDetails = players; }
+    else { fixture.awaySquad = players.map(p => p.player); fixture.awaySquadDetails = players; }
     await this.fixtures.save(fixture);
     return this.publicData();
   }
